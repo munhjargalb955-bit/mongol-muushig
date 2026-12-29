@@ -1,0 +1,386 @@
+/* Муушиг — дүрмийн автомат тест. Ажиллуулах: node --test tests/ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const R = require('../js/rules.js');
+const Bot = require('../js/bot.js');
+
+const PLAYERS = ['a', 'b', 'c', 'd', 'e'];
+
+/**
+ * Тодорхой модтой гар бэлдэнэ.
+ * hands: суудлын дарааллаар (players[0], players[1], ...) 5, 5 мод.
+ * Үлдсэн мод газарт (talon өгвөл тэр дарааллаар эхэлнэ).
+ */
+function rig(n, o) {
+  const players = PLAYERS.slice(0, n).map(id => ({ id, name: id.toUpperCase() }));
+  const dealer = o.dealer || 0;
+  const used = new Set([].concat(...o.hands, [o.trumpCard], o.talon || []));
+  const rest = R.makeDeck(n).filter(c => !used.has(c));
+  const talon = (o.talon || []).concat(o.talonRest === false ? [] : rest);
+  const deck = [];
+  for (let k = 0; k < 5; k++) for (let i = 1; i <= n; i++) deck.push(o.hands[(dealer + i) % n][k]);
+  deck.push(o.trumpCard);
+  deck.push(...talon);
+  return R.newGame({ players, dealer, deck, seed: 1, options: o.options });
+}
+
+function act(g, pid, a) {
+  const r = R.applyAction(g, pid, a);
+  assert.equal(r.ok, true, 'үйлдэл амжилтгүй: ' + JSON.stringify(a) + ' → ' + r.error);
+  return r;
+}
+function bad(g, pid, a) {
+  const r = R.applyAction(g, pid, a);
+  assert.equal(r.ok, false, 'үйлдэл хориотой байх ёстой: ' + JSON.stringify(a));
+  return r;
+}
+/** Бүгд орж, хэн ч солихгүйгээр тоглох үе рүү шилжинэ. */
+function allInNoSwap(g) {
+  while (g.phase === 'bid') act(g, g.turn, { type: 'bid', play: true });
+  while (g.phase === 'exchange') act(g, g.turn, { type: 'exchange', cards: [] });
+}
+const t = (card, pid) => ({ pid: pid || 'x', card });
+
+// ------------------------------------------------------------------
+test('Хөзрийн тоо: 32 мод, 2 тоглогчтой бол 20 мод (7, 8, 9 хасна)', () => {
+  assert.equal(R.makeDeck(3).length, 32);
+  assert.equal(R.makeDeck(5).length, 32);
+  const d2 = R.makeDeck(2);
+  assert.equal(d2.length, 20);
+  assert.ok(d2.every(c => !['7', '8', '9'].includes(R.rankOf(c))));
+  assert.equal(new Set(R.makeDeck(4)).size, 32);
+});
+
+test('Тараалт: 5 мод, нэг сөхсөн хөзөр, үлдсэн нь газар; 15 оноо', () => {
+  for (let n = 2; n <= 5; n++) {
+    const g = R.newGame({ players: PLAYERS.slice(0, n).map(id => ({ id, name: id })), seed: 7 });
+    for (const p of g.players) { assert.equal(g.hands[p.id].length, 5); assert.equal(p.score, 15); }
+    assert.equal(g.trump, R.suitOf(g.trumpCard));
+    assert.equal(g.talon.length, R.makeDeck(n).length - 5 * n - 1);
+    const all = [].concat(...Object.values(g.hands), [g.trumpCard], g.talon);
+    assert.equal(new Set(all).size, R.makeDeck(n).length);
+  }
+});
+
+test('Хүч: 7<8<9<10<Б<Х<Н<Т, хөзөр бусад өнгийг дарна', () => {
+  assert.ok(R.beats('8H', '7H', 'S'));
+  assert.ok(R.beats('AH', 'KH', 'S'));
+  assert.ok(!R.beats('10H', 'JH', 'S'));
+  assert.ok(R.beats('7S', 'AH', 'S'), 'хөзрийн 7 өнгийн тамгыг дарна');
+  assert.ok(!R.beats('AD', '7H', 'S'), 'өөр өнгө (хөзөр биш) дарахгүй');
+});
+
+test('Өнгө дагах: гарсан өнгө байвал заавал тэр өнгөөр', () => {
+  const hand = ['7H', 'KH', 'AS', '9C', '10D'];
+  const legal = R.legalCards(hand, [t('9H')], 'S', {});
+  assert.deepEqual(legal.sort(), ['KH']); // 7H нь 9H-г дарахгүй, KH дарна → заавал KH
+  const legal2 = R.legalCards(['7H', '8H', 'AS'], [t('9H')], 'S', {});
+  assert.deepEqual(legal2.sort(), ['7H', '8H'], 'дарж чадахгүй бол дурын бөөр');
+});
+
+test('Заавал дарах: ширээн дээрх хамгийн хүчтэйг дарж чадвал дарна', () => {
+  const trick = [t('9D'), t('QD')];
+  assert.deepEqual(R.legalCards(['10D', 'KD', 'AD', '7C'], trick, 'H', {}).sort(), ['AD', 'KD']);
+  // Хөзрөөр таслагдсан бол гарсан өнгөөр дарж чадахгүй: дурын тэр өнгө
+  const cut = [t('9D'), t('7H')];
+  assert.deepEqual(R.legalCards(['10D', 'AD', 'KH'], cut, 'H', {}).sort(), ['10D', 'AD']);
+});
+
+test('Хөзөр: өнгө байхгүй бол заавал хөзөр, тавьсан бол илүү хөзөр', () => {
+  // Өнгө байхгүй → хөзөр л тавина
+  assert.deepEqual(R.legalCards(['7H', 'AH', 'KC'], [t('9D')], 'H', {}).sort(), ['7H', 'AH']);
+  // Өмнө нь хөзөр тавьсан → илүү хөзөр
+  assert.deepEqual(R.legalCards(['7H', 'AH', 'KC'], [t('9D'), t('10H')], 'H', {}), ['AH']);
+  // Илүү хөзөр байхгүй бол бага хөзөр ч гэсэн заавал
+  assert.deepEqual(R.legalCards(['7H', '8H', 'KC'], [t('9D'), t('10H')], 'H', {}).sort(), ['7H', '8H']);
+  // Өнгө ч, хөзөр ч байхгүй → дурын мод
+  assert.deepEqual(R.legalCards(['7S', 'KC'], [t('9D')], 'H', {}).sort(), ['7S', 'KC']);
+  // Хөзрөөр эхэлбэл хөзрөөр дагаж, дарна
+  assert.deepEqual(R.legalCards(['7H', 'QH', 'AS'], [t('JH')], 'H', {}), ['QH']);
+});
+
+test('Гэр авах: хөзөр гарсан бол хамгийн хүчтэй хөзөр, үгүй бол гарсан өнгийн хамгийн хүчтэй', () => {
+  assert.equal(R.trickWinner([t('9D', 'a'), t('AD', 'b'), t('AC', 'c')], 'H'), 'b');
+  assert.equal(R.trickWinner([t('9D', 'a'), t('AD', 'b'), t('7H', 'c')], 'H'), 'c');
+  assert.equal(R.trickWinner([t('9D', 'a'), t('8H', 'b'), t('QH', 'c'), t('AD', 'd')], 'H'), 'c');
+  assert.equal(R.trickWinner([t('KS', 'a'), t('AC', 'b')], 'H'), 'a', 'өөр өнгийн тамга авахгүй');
+});
+
+test('Хөзрийн тамгаар заавал эхлэх (асаах/унтраах)', () => {
+  assert.deepEqual(R.legalCards(['AH', 'KS', '7D'], [], 'H', { aceLead: true }), ['AH']);
+  assert.deepEqual(R.legalCards(['AH', 'KS', '7D'], [], 'H', { aceLead: false }).sort(), ['7D', 'AH', 'KS']);
+  assert.deepEqual(R.legalCards(['KH', 'KS'], [], 'H', { aceLead: true }).sort(), ['KH', 'KS']);
+  const g = rig(3, {
+    hands: [['7S', '8S', '9S', '10S', 'JS'], ['AH', '7C', '8C', '9C', '10C'], ['7D', '8D', '9D', '10D', 'JD']],
+    trumpCard: 'KH', dealer: 0,
+  });
+  assert.equal(g.options.aceLead, true, 'анхнаасаа асаалттай');
+  allInNoSwap(g);
+  assert.equal(g.turn, 'b');
+  bad(g, 'b', { type: 'play', card: '7C' });
+  act(g, 'b', { type: 'play', card: 'AH' });
+});
+
+test('Орох/өнжих: аман хүзүүнээс нар зөв, тараагч хамгийн сүүлд; өнжсөн хүний оноо өөрчлөгдөхгүй', () => {
+  const g = R.newGame({ players: PLAYERS.slice(0, 4).map(id => ({ id, name: id })), dealer: 1, seed: 3 });
+  assert.equal(R.dealerId(g), 'b');
+  assert.equal(R.amanId(g), 'c');
+  assert.deepEqual(g.order, ['c', 'd', 'a', 'b']);
+  assert.equal(g.turn, 'c');
+  bad(g, 'd', { type: 'bid', play: true });
+  act(g, 'c', { type: 'bid', play: false });
+  assert.equal(g.turn, 'd');
+  act(g, 'd', { type: 'bid', play: true });
+  act(g, 'a', { type: 'bid', play: true });
+  assert.equal(g.turn, 'b');
+  act(g, 'b', { type: 'bid', play: false });
+  assert.equal(g.phase, 'exchange');
+  assert.equal(g.turn, 'd', 'мод солихыг аман хүзүүнээс нар зөв дараагийн орсон хүн эхэлнэ');
+  while (g.phase === 'exchange') act(g, g.turn, { type: 'exchange', cards: [] });
+  assert.equal(g.turn, 'd', 'аман хүзүү өнжсөн тул нар зөв дараагийн орсон хүн эхэлнэ');
+  while (g.phase === 'play') {
+    const v = R.viewFor(g, g.turn);
+    act(g, g.turn, { type: 'play', card: v.legal[0] });
+  }
+  const c = g.players.find(p => p.id === 'c');
+  const b = g.players.find(p => p.id === 'b');
+  assert.equal(c.score, 15);
+  assert.equal(b.score, 15);
+  assert.equal(g.history[0].cells.c.played, false);
+});
+
+test('Бүгд өнжих: өмнөх нь бүгд өнжвөл сүүлийн 2 хүн автоматаар орно', () => {
+  const g = R.newGame({ players: PLAYERS.map(id => ({ id, name: id })), dealer: 0, seed: 5 });
+  assert.deepEqual(g.order, ['b', 'c', 'd', 'e', 'a']);
+  act(g, 'b', { type: 'bid', play: false });
+  act(g, 'c', { type: 'bid', play: false });
+  act(g, 'd', { type: 'bid', play: false });
+  assert.equal(g.status.e, 'in');
+  assert.equal(g.status.a, 'in');
+  assert.ok(g.forced.e && g.forced.a);
+  assert.equal(g.phase, 'exchange');
+  assert.equal(g.turn, 'e');
+});
+
+test('Нэг хүн орж, бусад нь өнжвөл тараагч автоматаар орно; 2 тоглогч бол хоёулаа', () => {
+  const g = R.newGame({ players: PLAYERS.slice(0, 4).map(id => ({ id, name: id })), dealer: 0, seed: 9 });
+  act(g, 'b', { type: 'bid', play: true });
+  act(g, 'c', { type: 'bid', play: false });
+  act(g, 'd', { type: 'bid', play: false });
+  assert.equal(g.status.a, 'in');
+  assert.ok(g.forced.a);
+  assert.equal(g.phase, 'exchange');
+
+  const g2 = R.newGame({ players: [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }], seed: 2 });
+  assert.equal(g2.phase, 'exchange', '2 тоглогч автоматаар орно');
+  assert.ok(g2.forced.a && g2.forced.b);
+});
+
+test('Мод солих хязгаар: 0-5 мод, газрын мод дуусвал солихгүй, хаясан мод дахин гарахгүй', () => {
+  const g = R.newGame({ players: PLAYERS.map(id => ({ id, name: id })), dealer: 0, seed: 11 });
+  assert.equal(g.talon.length, 6);
+  while (g.phase === 'bid') act(g, g.turn, { type: 'bid', play: true });
+  assert.equal(g.turn, 'b');
+  const hb = g.hands.b.slice();
+  bad(g, 'b', { type: 'exchange', cards: hb.concat(hb[0]) });
+  bad(g, 'b', { type: 'exchange', cards: ['ZZ'] });
+  bad(g, 'b', { type: 'exchange', cards: hb.slice(0, 1), takeTrump: true }); // зөвхөн тараагч
+  act(g, 'b', { type: 'exchange', cards: hb.slice(0, 5) });
+  assert.equal(g.hands.b.length, 5);
+  assert.ok(hb.every(c => !g.hands.b.includes(c)), 'хаясан мод буцаж ирэхгүй');
+  assert.equal(g.talon.length, 1);
+  assert.equal(R.viewFor(g, 'c').exchangeLimit, 1);
+  const hc = g.hands.c.slice();
+  const r = bad(g, 'c', { type: 'exchange', cards: hc.slice(0, 2) });
+  assert.match(r.error, /1 мод/);
+  act(g, 'c', { type: 'exchange', cards: hc.slice(0, 1) });
+  assert.equal(g.talon.length, 0);
+  // Газар хоосон: d, e автоматаар алгасна, тараагч (a) хөзрөө авч чадна
+  assert.equal(g.turn, 'a');
+  assert.equal(g.exchanged.d, 0);
+  assert.equal(g.exchanged.e, 0);
+  const v = R.viewFor(g, 'a');
+  assert.equal(v.exchangeLimit, 1);
+  assert.equal(v.canTakeTrump, true);
+  bad(g, 'a', { type: 'exchange', cards: g.hands.a.slice(0, 2), takeTrump: true });
+  const drop = g.hands.a[0];
+  act(g, 'a', { type: 'exchange', cards: [drop], takeTrump: true });
+  assert.ok(g.hands.a.includes(g.trumpCard));
+  assert.ok(!g.hands.a.includes(drop));
+  assert.ok(g.discards.includes(drop));
+  assert.equal(g.phase, 'play');
+  // Бусдад зөвхөн тоо харагдана
+  const vb = R.viewFor(g, 'b');
+  assert.equal(vb.players.find(p => p.id === 'a').exchanged, 1);
+  assert.equal(vb.hand.length, 5);
+  assert.equal(JSON.stringify(vb).includes(g.discards[0]), false, 'хаясан мод харагдахгүй');
+});
+
+test('Тараагчийн эрх: хөзрийг авахыг оруулаад нийт 5-аас ихгүй; орсон тараагч л авна', () => {
+  const g = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 13 });
+  // order: a, b, c(тараагч)
+  act(g, 'a', { type: 'bid', play: true });
+  act(g, 'b', { type: 'bid', play: true });
+  act(g, 'c', { type: 'bid', play: true });
+  act(g, 'a', { type: 'exchange', cards: [] });
+  act(g, 'b', { type: 'exchange', cards: [] });
+  assert.equal(g.turn, 'c');
+  const v = R.viewFor(g, 'c');
+  assert.equal(v.exchangeLimit, 5);
+  assert.equal(v.canTakeTrump, true);
+  bad(g, 'c', { type: 'exchange', cards: [], takeTrump: true });
+  const talonBefore = g.talon.length;
+  act(g, 'c', { type: 'exchange', cards: g.hands.c.slice(0, 5), takeTrump: true });
+  assert.equal(g.hands.c.length, 5);
+  assert.ok(g.hands.c.includes(g.trumpCard));
+  assert.equal(g.talon.length, talonBefore - 4, 'хөзөр + газраас 4 = 5');
+
+  // Тараагч өнжсөн бол хөзрийг хэн ч авахгүй
+  const g2 = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 14 });
+  act(g2, 'a', { type: 'bid', play: true });
+  act(g2, 'b', { type: 'bid', play: true });
+  act(g2, 'c', { type: 'bid', play: false });
+  bad(g2, 'a', { type: 'exchange', cards: g2.hands.a.slice(0, 1), takeTrump: true });
+  act(g2, 'a', { type: 'exchange', cards: [] });
+  bad(g2, 'b', { type: 'exchange', cards: g2.hands.b.slice(0, 1), takeTrump: true });
+});
+
+test('Гэр авсан хүн дараагийн гэрийг эхэлнэ; гар бүрт тараагч нар зөв шилжинэ', () => {
+  const g = rig(3, {
+    dealer: 0,
+    hands: [['7S', '8S', '9S', '10S', 'JS'], ['AC', 'KC', 'QC', 'JC', '10C'], ['7C', '8C', '9C', '7D', '8D']],
+    trumpCard: 'AH',
+  });
+  allInNoSwap(g);
+  assert.equal(g.turn, 'b');
+  act(g, 'b', { type: 'play', card: '10C' });
+  assert.equal(g.turn, 'c');
+  bad(g, 'c', { type: 'play', card: '7D' }); // цэцэг байгаа
+  act(g, 'c', { type: 'play', card: '7C' }); // дарж чадахгүй тул дурын цэцэг
+  act(g, 'a', { type: 'play', card: '7S' });
+  assert.equal(g.tricks.b, 1);
+  assert.equal(g.turn, 'b', 'гэр авсан хүн дараагийн гэрийг эхэлнэ');
+  playOut(g);
+  assert.equal(g.phase, 'handEnd');
+  act(g, 'c', { type: 'next' });
+  assert.equal(R.dealerId(g), 'b', 'тараагч нар зөв шилжинэ');
+  assert.equal(R.amanId(g), 'c');
+  assert.equal(g.turn, 'c');
+});
+
+test('Дарж чадахгүй үед дурын өнгийн мод; гэр авагч эхэлнэ', () => {
+  const g = rig(3, {
+    dealer: 0,
+    hands: [['7S', '8S', '9S', '10S', 'JS'], ['7C', 'KD', 'QD', 'JD', '10D'], ['AC', 'KC', 'QC', '7D', '8D']],
+    trumpCard: 'AH',
+  });
+  allInNoSwap(g);
+  act(g, 'b', { type: 'play', card: '7C' });
+  bad(g, 'c', { type: 'play', card: '7D' });
+  act(g, 'c', { type: 'play', card: 'QC' }); // дарах мод бүгд тул аль нэг нь
+  assert.equal(g.turn, 'a');
+  act(g, 'a', { type: 'play', card: '7S' }); // цэцэг ч, бөөр ч байхгүй
+  assert.equal(g.tricks.c, 1);
+  assert.equal(g.turn, 'c', 'гэр авсан хүн эхэлнэ');
+});
+
+function playOut(g) {
+  while (g.phase === 'play') {
+    const v = R.viewFor(g, g.turn);
+    act(g, g.turn, Bot.chooseAction(v));
+  }
+}
+
+test('Оноо: авсан гэр бүрт −1, нэг ч гэр аваагүй бол +5', () => {
+  const g = rig(2, {
+    dealer: 0,
+    // b (аман хүзүү) бөөрөөр эхэлнэ; a-д бөөр ч, хөзөр ч байхгүй тул b бүх гэрийг авна
+    hands: [['10S', 'JS', 'QS', 'KS', 'AS'], ['10H', 'JH', 'QH', 'KH', 'AH']],
+    trumpCard: '10D', options: { aceLead: true },
+  });
+  allInNoSwap(g);
+  playOut(g);
+  assert.equal(g.tricks.b, 5);
+  const a = g.players.find(p => p.id === 'a');
+  const b = g.players.find(p => p.id === 'b');
+  assert.equal(b.score, 10);
+  assert.equal(a.score, 20, '0 гэр → +5');
+  assert.equal(g.history[0].cells.a.delta, 5);
+  assert.equal(g.history[0].cells.b.delta, -5);
+  assert.equal(g.phase, 'handEnd');
+  act(g, 'a', { type: 'next' });
+  assert.equal(R.dealerId(g), 'b');
+  assert.equal(g.handNo, 2);
+});
+
+test('Хожил: 0 буюу түүнээс доош хүрсэн хүн хожно, хамгийн бага оноотой нь', () => {
+  const pl = (id, score) => ({ id, score });
+  assert.deepEqual(R.findWinners([pl('a', 1), pl('b', 3)], {}), []);
+  assert.deepEqual(R.findWinners([pl('a', 0), pl('b', 3)], { a: 2 }), ['a']);
+  assert.deepEqual(R.findWinners([pl('a', 0), pl('b', -2), pl('c', 4)], { a: 3, b: 2 }), ['b']);
+
+  // Бүтэн тоглолтоор: a 2 оноотой, бүх гэрийг авна
+  const g = rig(2, {
+    dealer: 1,
+    hands: [['10H', 'JH', 'QH', 'KH', 'AH'], ['10S', 'JS', 'QS', 'KS', 'AS']],
+    trumpCard: '10D',
+  });
+  g.players[0].score = 2;
+  allInNoSwap(g);
+  playOut(g);
+  assert.equal(g.phase, 'over');
+  assert.deepEqual(g.winners, ['a']);
+  assert.equal(g.players[0].score, -3);
+  bad(g, 'a', { type: 'next' });
+});
+
+test('Тэнцэх: оноо тэнцвэл олон гэр авсан нь, тэгсэн ч тэнцвэл хамтдаа хожно', () => {
+  const pl = (id, score) => ({ id, score });
+  assert.deepEqual(R.findWinners([pl('a', -1), pl('b', -1), pl('c', 5)], { a: 2, b: 3, c: 0 }), ['b']);
+  assert.deepEqual(R.findWinners([pl('a', 0), pl('b', 0), pl('c', 0)], { a: 2, b: 2, c: 1 }).sort(), ['a', 'b']);
+  assert.deepEqual(R.findWinners([pl('a', 0), pl('b', 0)], { a: 1, b: 1 }).sort(), ['a', 'b']);
+});
+
+test('Харагдац: бусдын модыг илгээхгүй, зөвхөн тоо', () => {
+  const g = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), seed: 21 });
+  const v = R.viewFor(g, 'a');
+  const json = JSON.stringify(v);
+  for (const c of g.hands.b.concat(g.hands.c, g.talon)) {
+    assert.equal(new RegExp('"' + c + '"').test(json), false, c + ' мод харагдаж байна');
+  }
+  assert.deepEqual(v.hand, g.hands.a);
+  assert.equal(v.players.find(p => p.id === 'b').cards, 5);
+  assert.equal(v.talonCount, g.talon.length);
+});
+
+test('Ботуудтай бүтэн тоглолт 2-5 тоглогчтой дуусна, мод алдагдахгүй', () => {
+  for (let n = 2; n <= 5; n++) {
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = R.newGame({ players: PLAYERS.slice(0, n).map(id => ({ id, name: id })), seed: seed * 101 + n });
+      let steps = 0;
+      while (g.phase !== 'over') {
+        assert.ok(++steps < 5000, 'тоглолт дуусахгүй байна');
+        if (g.phase === 'handEnd') { act(g, 'a', { type: 'next' }); continue; }
+        if (g.phase === 'play') {
+          const inn = R.inPlayers(g);
+          assert.ok(inn.length >= 2);
+          const sizes = new Set(inn.map(p => g.hands[p].length + (g.trick.some(x => x.pid === p) ? 1 : 0)));
+          assert.equal(sizes.size, 1, 'орсон хүмүүсийн модны тоо тэнцүү');
+        }
+        const all = [].concat(...Object.values(g.hands), g.talon, g.discards, g.trick.map(x => x.card),
+          g.trumpTaken ? [] : [g.trumpCard]);
+        if (g.phase === 'bid' || g.phase === 'exchange') assert.equal(new Set(all).size, R.makeDeck(n).length);
+        const v = R.viewFor(g, g.turn);
+        const a = Bot.chooseAction(v);
+        act(g, g.turn, a);
+      }
+      assert.ok(g.winners.length >= 1);
+      for (const w of g.winners) assert.ok(g.players.find(p => p.id === w).score <= 0);
+      for (const row of g.history) {
+        const tr = Object.values(row.cells).filter(c => c.played).reduce((s, c) => s + c.tricks, 0);
+        assert.equal(tr, 5, 'гар бүрт 5 гэр');
+      }
+    }
+  }
+});

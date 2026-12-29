@@ -1,0 +1,10 @@
+{
+  "name": "mongol-muushig",
+  "version": "1.0.0",
+  "description": "Муушиг — онлайн олон тоглогчтой монгол хөзрийн вэб тоглоом",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "license": "MIT"
+}
