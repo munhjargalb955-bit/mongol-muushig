@@ -63,7 +63,7 @@ test('Тараалт: 5 мод, нэг сөхсөн хөзөр, үлдсэн н�
   }
 });
 
-test('Хүч: 7<8<9<10<Б<Х<Н<Т, хөзөр бусад өнгийг дарна', () => {
+test('Хүч: 7<8<9<10<J<Q<K<A, хөзөр бусад өнгийг дарна', () => {
   assert.ok(R.beats('8H', '7H', 'S'));
   assert.ok(R.beats('AH', 'KH', 'S'));
   assert.ok(!R.beats('10H', 'JH', 'S'));
@@ -100,7 +100,7 @@ test('Хөзөр: өнгө байхгүй бол заавал хөзөр, тав
   assert.deepEqual(R.legalCards(['7H', 'QH', 'AS'], [t('JH')], 'H', {}), ['QH']);
 });
 
-test('Гэр авах: хөзөр гарсан бол хамгийн хүчтэй хөзөр, үгүй бол гарсан өнгийн хамгийн хүчтэй', () => {
+test('Идэх: хөзөр гарсан бол хамгийн хүчтэй хөзөр, үгүй бол гарсан өнгийн хамгийн хүчтэй', () => {
   assert.equal(R.trickWinner([t('9D', 'a'), t('AD', 'b'), t('AC', 'c')], 'H'), 'b');
   assert.equal(R.trickWinner([t('9D', 'a'), t('AD', 'b'), t('7H', 'c')], 'H'), 'c');
   assert.equal(R.trickWinner([t('9D', 'a'), t('8H', 'b'), t('QH', 'c'), t('AD', 'd')], 'H'), 'c');
@@ -246,7 +246,7 @@ test('Тараагчийн эрх: хөзрийг авахыг оруулаад 
   bad(g2, 'b', { type: 'exchange', cards: g2.hands.b.slice(0, 1), takeTrump: true });
 });
 
-test('Гэр авсан хүн дараагийн гэрийг эхэлнэ; гар бүрт тараагч нар зөв шилжинэ', () => {
+test('Идсэн хүн дараа нь гарна; гар бүрт тараагч нар зөв шилжинэ', () => {
   const g = rig(3, {
     dealer: 0,
     hands: [['7S', '8S', '9S', '10S', 'JS'], ['AC', 'KC', 'QC', 'JC', '10C'], ['7C', '8C', '9C', '7D', '8D']],
@@ -260,7 +260,7 @@ test('Гэр авсан хүн дараагийн гэрийг эхэлнэ; г�
   act(g, 'c', { type: 'play', card: '7C' }); // дарж чадахгүй тул дурын цэцэг
   act(g, 'a', { type: 'play', card: '7S' });
   assert.equal(g.tricks.b, 1);
-  assert.equal(g.turn, 'b', 'гэр авсан хүн дараагийн гэрийг эхэлнэ');
+  assert.equal(g.turn, 'b', 'идсэн хүн дараа нь гарна');
   playOut(g);
   assert.equal(g.phase, 'handEnd');
   act(g, 'c', { type: 'next' });
@@ -269,7 +269,7 @@ test('Гэр авсан хүн дараагийн гэрийг эхэлнэ; г�
   assert.equal(g.turn, 'c');
 });
 
-test('Дарж чадахгүй үед дурын өнгийн мод; гэр авагч эхэлнэ', () => {
+test('Дарж чадахгүй үед дурын өнгийн мод; идсэн хүн гарна', () => {
   const g = rig(3, {
     dealer: 0,
     hands: [['7S', '8S', '9S', '10S', 'JS'], ['7C', 'KD', 'QD', 'JD', '10D'], ['AC', 'KC', 'QC', '7D', '8D']],
@@ -282,7 +282,7 @@ test('Дарж чадахгүй үед дурын өнгийн мод; гэр а
   assert.equal(g.turn, 'a');
   act(g, 'a', { type: 'play', card: '7S' }); // цэцэг ч, бөөр ч байхгүй
   assert.equal(g.tricks.c, 1);
-  assert.equal(g.turn, 'c', 'гэр авсан хүн эхэлнэ');
+  assert.equal(g.turn, 'c', 'идсэн хүн гарна');
 });
 
 function playOut(g) {
@@ -292,10 +292,10 @@ function playOut(g) {
   }
 }
 
-test('Оноо: авсан гэр бүрт −1, нэг ч гэр аваагүй бол +5', () => {
+test('Оноо: идсэн бүрт −1, нэг ч идээгүй бол +5', () => {
   const g = rig(2, {
     dealer: 0,
-    // b (аман хүзүү) бөөрөөр эхэлнэ; a-д бөөр ч, хөзөр ч байхгүй тул b бүх гэрийг авна
+    // b (аман хүзүү) бөөрөөр эхэлнэ; a-д бөөр ч, хөзөр ч байхгүй тул b бүгдийг иднэ
     hands: [['10S', 'JS', 'QS', 'KS', 'AS'], ['10H', 'JH', 'QH', 'KH', 'AH']],
     trumpCard: '10D', options: { aceLead: true },
   });
@@ -305,7 +305,7 @@ test('Оноо: авсан гэр бүрт −1, нэг ч гэр аваагүй
   const a = g.players.find(p => p.id === 'a');
   const b = g.players.find(p => p.id === 'b');
   assert.equal(b.score, 10);
-  assert.equal(a.score, 20, '0 гэр → +5');
+  assert.equal(a.score, 20, 'идээгүй → +5');
   assert.equal(g.history[0].cells.a.delta, 5);
   assert.equal(g.history[0].cells.b.delta, -5);
   assert.equal(g.phase, 'handEnd');
@@ -320,7 +320,7 @@ test('Хожил: 0 буюу түүнээс доош хүрсэн хүн хож�
   assert.deepEqual(R.findWinners([pl('a', 0), pl('b', 3)], { a: 2 }), ['a']);
   assert.deepEqual(R.findWinners([pl('a', 0), pl('b', -2), pl('c', 4)], { a: 3, b: 2 }), ['b']);
 
-  // Бүтэн тоглолтоор: a 2 оноотой, бүх гэрийг авна
+  // Бүтэн тоглолтоор: a 2 оноотой, бүгдийг иднэ
   const g = rig(2, {
     dealer: 1,
     hands: [['10H', 'JH', 'QH', 'KH', 'AH'], ['10S', 'JS', 'QS', 'KS', 'AS']],
@@ -379,7 +379,67 @@ test('Ботуудтай бүтэн тоглолт 2-5 тоглогчтой ду
       for (const w of g.winners) assert.ok(g.players.find(p => p.id === w).score <= 0);
       for (const row of g.history) {
         const tr = Object.values(row.cells).filter(c => c.played).reduce((s, c) => s + c.tricks, 0);
-        assert.equal(tr, 5, 'гар бүрт 5 гэр');
+        assert.equal(tr, 5, 'гар бүрт 5 тойрог');
+      }
+    }
+  }
+});
+
+test('Хөзөр хасах: сонгосон зэргийн 4 өнгийн мод бүгд хасагдана', () => {
+  const d7 = R.makeDeck(5, ['7']);
+  assert.equal(d7.length, 28);
+  assert.ok(d7.every(c => R.rankOf(c) !== '7'), '7 үлдсэн байна');
+  const d79 = R.makeDeck(4, ['7', '9']);
+  assert.equal(d79.length, 24);
+  assert.ok(d79.every(c => !['7', '9'].includes(R.rankOf(c))));
+  assert.equal(R.makeDeck(3, ['7', '8', '9']).length, 20);
+  // Эзэн сонгосон бол 2 тоглогчийн автомат хасалтыг дарна
+  assert.equal(R.makeDeck(2, []).length, 32);
+  assert.equal(R.makeDeck(2, ['8']).length, 28);
+  // Сонголт хийгээгүй (null) бол: 2 тоглогч → 20, бусад → 32
+  assert.equal(R.makeDeck(2, null).length, 20);
+  assert.equal(R.makeDeck(4, null).length, 32);
+  // Зөвхөн 7, 8, 9-ийг хасна
+  assert.equal(R.makeDeck(3, ['10', 'A', '7']).length, 28);
+  assert.equal(R.deckSize(5, ['7']), 28);
+  assert.equal(R.minDeck(5), 26);
+});
+
+test('Хөзөр хасах: тоглолтод хасагдсан мод гарахгүй, мод хүрэлцэхгүй бол эхлэхгүй', () => {
+  const pl = n => PLAYERS.slice(0, n).map(id => ({ id, name: id }));
+  const g = R.newGame({ players: pl(5), options: { remove: ['7'] }, seed: 4 });
+  const all = [].concat(...Object.values(g.hands), [g.trumpCard], g.talon);
+  assert.equal(all.length, 28);
+  assert.ok(all.every(c => R.rankOf(c) !== '7'));
+  assert.equal(g.talon.length, 2);
+  assert.deepEqual(R.viewFor(g, 'a').options.remove, ['7']);
+  assert.equal(R.viewFor(g, 'a').deckSize, 28);
+  // 5 тоглогчид 26 мод хэрэгтэй: 7, 8 хасвал 24 → болохгүй
+  assert.throws(() => R.newGame({ players: pl(5), options: { remove: ['7', '8'] } }), /26 мод/);
+  assert.throws(() => R.newGame({ players: pl(4), options: { remove: ['7', '8', '9'] } }), /21 мод/);
+  // 3 тоглогч 20 модоор тоглож болно
+  const g3 = R.newGame({ players: pl(3), options: { remove: ['7', '8', '9'] }, seed: 8 });
+  assert.equal(g3.talon.length, 20 - 16);
+});
+
+test('Хөзөр хассан тоглолтууд ботуудтай дуусна', () => {
+  const sets = [['7'], ['8'], ['9'], ['7', '8'], ['7', '9'], ['8', '9'], ['7', '8', '9'], []];
+  for (let n = 2; n <= 5; n++) {
+    for (const remove of sets) {
+      if (R.deckSize(n, remove) < R.minDeck(n)) continue;
+      for (let seed = 1; seed <= 6; seed++) {
+        const g = R.newGame({ players: PLAYERS.slice(0, n).map(id => ({ id, name: id })), options: { remove }, seed: seed * 13 + n });
+        let steps = 0;
+        while (g.phase !== 'over') {
+          assert.ok(++steps < 5000, 'тоглолт дуусахгүй байна');
+          if (g.phase === 'handEnd') { act(g, 'a', { type: 'next' }); continue; }
+          if (g.phase === 'bid' && g.trickNo === 0 && g.bidIdx === 0) {
+            const all = [].concat(...Object.values(g.hands), [g.trumpCard], g.talon);
+            assert.equal(all.length, R.deckSize(n, remove));
+            assert.ok(all.every(c => !remove.includes(R.rankOf(c))));
+          }
+          act(g, g.turn, Bot.chooseAction(R.viewFor(g, g.turn)));
+        }
       }
     }
   }

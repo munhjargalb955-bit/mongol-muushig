@@ -15,10 +15,10 @@
 
   const SUITS = ['S', 'H', 'D', 'C'];
   const RANKS = ['7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-  const SHORT_RANKS = ['10', 'J', 'Q', 'K', 'A']; // 2 тоглогчтой үед 7, 8, 9 хасна
+  const REMOVABLE = ['7', '8', '9']; // өрөөний эзэн «Хөзөр хасах»-аар хасаж болох зэрэг
   const SUIT_NAME = { S: 'гил', H: 'бөөр', D: 'дөрвөлжин', C: 'цэцэг' };
   const RANK_NAME = { '7': '7', '8': '8', '9': '9', '10': '10', J: 'боол', Q: 'хатан', K: 'ноён', A: 'тамга' };
-  const RANK_SHORT = { '7': '7', '8': '8', '9': '9', '10': '10', J: 'Б', Q: 'Х', K: 'Н', A: 'Т' };
+  const RANK_SHORT = { '7': '7', '8': '8', '9': '9', '10': '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 5;
   const HAND_SIZE = 5;
@@ -39,8 +39,21 @@
     return s.charAt(0).toUpperCase() + s.slice(1) + ' ' + RANK_NAME[rankOf(c)];
   }
 
-  function makeDeck(nPlayers) {
-    const ranks = nPlayers === 2 ? SHORT_RANKS : RANKS;
+  /**
+   * Хасагдах зэрэг. remove — эзний сонголт (['7', '8'] г.м.); null бол автомат:
+   * 2 тоглогчтой үед 7, 8, 9-ийг хасна, бусад үед юу ч хасахгүй.
+   */
+  function removedRanks(nPlayers, remove) {
+    if (Array.isArray(remove)) return REMOVABLE.filter(r => remove.includes(r));
+    return nPlayers === 2 ? REMOVABLE.slice() : [];
+  }
+  const deckSize = (nPlayers, remove) => SUITS.length * (RANKS.length - removedRanks(nPlayers, remove).length);
+  /** Хүн бүрт 5 мод + сөхөх 1 мод хэрэгтэй. */
+  const minDeck = nPlayers => nPlayers * HAND_SIZE + 1;
+
+  function makeDeck(nPlayers, remove) {
+    const out = removedRanks(nPlayers, remove);
+    const ranks = RANKS.filter(r => !out.includes(r));
     const d = [];
     for (const s of SUITS) for (const r of ranks) d.push(r + s);
     return d;
@@ -53,7 +66,7 @@
     return sa === trump;
   }
 
-  /** Ширээн дээрх (гэрийн) одоогийн хамгийн хүчтэй мод. trick: [{pid, card}] */
+  /** Ширээн дээрх (тойргийн) одоогийн хамгийн хүчтэй мод. trick: [{pid, card}] */
   function bestOf(trick, trump) {
     if (!trick.length) return null;
     let best = trick[0];
@@ -63,7 +76,7 @@
 
   /**
    * Гарт байгаа модноос аль нь тавигдаж болох вэ.
-   * opts: { aceLead: bool } — хөзрийн тамгатай хүн гэр эхлэхдээ түүгээрээ заавал эхэлнэ.
+   * opts: { aceLead: bool } — хөзрийн тамгатай хүн гарахдаа түүгээрээ заавал гарна.
    */
   function legalCards(hand, trick, trump, opts) {
     opts = opts || {};
@@ -95,7 +108,7 @@
     return hand.slice();
   }
 
-  /** Гэрийг хэн авсан бэ: хөзөр гарсан бол хамгийн хүчтэй хөзөр, үгүй бол гарсан өнгийн хамгийн хүчтэй. */
+  /** Тойргийг хэн идсэн бэ: хөзөр гарсан бол хамгийн хүчтэй хөзөр, үгүй бол гарсан өнгийн хамгийн хүчтэй. */
   function trickWinner(trick, trump) {
     return bestOf(trick, trump).pid;
   }
@@ -164,7 +177,13 @@
       history: [],
       winners: null,
     };
+    g.options.remove = null;
     if (opts.options && typeof opts.options.aceLead === 'boolean') g.options.aceLead = opts.options.aceLead;
+    if (opts.options && Array.isArray(opts.options.remove)) g.options.remove = removedRanks(players.length, opts.options.remove);
+    const size = deckSize(players.length, g.options.remove);
+    if (!opts.deck && size < minDeck(players.length)) {
+      throw new Error(players.length + ' тоглогчид дор хаяж ' + minDeck(players.length) + ' мод хэрэгтэй (одоо ' + size + ')');
+    }
     g.dealer = opts.dealer != null ? opts.dealer % players.length : Math.floor(rand(g) * players.length);
     startHand(g, opts.deck);
     return g;
@@ -174,7 +193,7 @@
   function startHand(g, deck) {
     const n = g.players.length;
     g.handNo++;
-    g.deck = deck ? deck.slice() : shuffle(g, makeDeck(n));
+    g.deck = deck ? deck.slice() : shuffle(g, makeDeck(n, g.options.remove));
     g.hands = {};
     for (const p of g.players) g.hands[p.id] = [];
     // Аман хүзүүнээс эхлэн нар зөв нэг нэгээр тарааж 5 болгоно
@@ -259,12 +278,12 @@
     startPlay(g);
   }
 
-  // ---------- Гэр авах ----------
+  // ---------- Идэх (тойрог) ----------
   function startPlay(g) {
     g.phase = 'play';
     g.trick = [];
     g.trickNo = 0;
-    // Эхний гэрийг аман хүзүү эхэлнэ; өнжсөн бол нар зөв дараагийн орсон хүн
+    // Эхлээд аман хүзүү гарна; өнжсөн бол нар зөв дараагийн орсон хүн
     g.leader = inPlayers(g)[0];
     g.turn = g.leader;
     ev(g, { type: 'playStart', leader: g.leader });
@@ -306,7 +325,7 @@
 
   /**
    * 0 буюу түүнээс доош хүрсэн хүн хожно. Хэд хэдэн бол хамгийн бага оноотой нь;
-   * тэнцвэл энэ гарт олон гэр авсан нь; тэгсэн ч тэнцвэл хамтдаа.
+   * тэнцвэл энэ гарт олон идсэн нь; тэгсэн ч тэнцвэл хамтдаа.
    */
   function findWinners(players, tricks) {
     let c = players.filter(p => p.score <= 0);
@@ -407,14 +426,14 @@
     g.lastTrick = { cards: g.trick.slice(), winner, no: g.trickNo };
     g.trick = [];
     ev(g, { type: 'trick', winner, cards: g.lastTrick.cards, no: g.trickNo });
-    log(g, nameOf(g, winner) + ' ' + g.trickNo + '-р гэрийг авлаа');
+    log(g, nameOf(g, winner) + ' идлээ (' + g.trickNo + '-р тойрог)');
     if (g.trickNo >= TRICKS) endHand(g);
     else { g.leader = winner; g.turn = winner; }
     return { ok: true };
   }
 
   function whyIllegal(hand, trick, trump, opts) {
-    if (!trick.length) return opts && opts.aceLead && hand.includes('A' + trump) ? 'Хөзрийн тамгаараа заавал эхэлнэ' : 'Энэ модыг тавьж болохгүй';
+    if (!trick.length) return opts && opts.aceLead && hand.includes('A' + trump) ? 'Хөзрийн тамгаараа заавал гарна' : 'Энэ модыг тавьж болохгүй';
     const led = suitOf(trick[0].card);
     const best = bestOf(trick, trump).card;
     const canBeat = cs => cs.some(c => suitOf(c) === suitOf(best) && rankValue(c) > rankValue(best));
@@ -457,6 +476,7 @@
       trumpTaken: g.trumpTaken,
       talonCount: g.talon.length,
       options: Object.assign({}, g.options),
+      deckSize: deckSize(g.players.length, g.options.remove),
       players: g.players.map(p => ({
         id: p.id,
         name: p.name,
@@ -489,9 +509,9 @@
   }
 
   return {
-    SUITS, RANKS, SHORT_RANKS, SUIT_NAME, RANK_NAME, RANK_SHORT,
+    SUITS, RANKS, REMOVABLE, SUIT_NAME, RANK_NAME, RANK_SHORT,
     MIN_PLAYERS, MAX_PLAYERS, HAND_SIZE, TRICKS, START_SCORE, MAX_EXCHANGE, ZERO_PENALTY,
-    rankOf, suitOf, rankValue, isRed, cardName, makeDeck, beats, bestOf, legalCards, whyIllegal, trickWinner, sortHand,
+    rankOf, suitOf, rankValue, isRed, cardName, makeDeck, removedRanks, deckSize, minDeck, beats, bestOf, legalCards, whyIllegal, trickWinner, sortHand,
     newGame, startHand, applyAction, viewFor, exchangeLimit, findWinners, getPlayer, nameOf, dealerId, amanId, inPlayers,
   };
 });

@@ -7,7 +7,7 @@
 <meta name="description" content="Муушиг — найзуудтайгаа онлайнаар тоглох монгол хөзрийн тоглоом">
 <title>Муушиг</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f2350'/%3E%3Cg transform='translate(32 32) rotate(45)' fill='none' stroke='%23e3b341' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M-11 -11H11V11H-11Z M-11 -4H11 M-11 4H11 M-4 -11V11 M4 -11V11'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 
@@ -191,10 +191,27 @@
     </section>
 
     <section class="panel">
+      <div class="deck-row">
+        <div>
+          <div class="panel-title" style="margin:0">Хэдэн модоор тоглох вэ</div>
+          <div class="deck-info"><b id="deckSize">32 мод</b> <span id="deckNote"></span></div>
+        </div>
+        <button class="btn ghost" id="btnDeck" aria-expanded="false">Хөзөр хасах</button>
+      </div>
+      <div class="deck-opts" id="deckOpts" hidden>
+        <label class="chk"><input type="checkbox" value="7"> 7 хасах</label>
+        <label class="chk"><input type="checkbox" value="8"> 8 хасах</label>
+        <label class="chk"><input type="checkbox" value="9"> 9 хасах</label>
+        <p class="hint">Сонгосон модны бөөр, дөрвөлжин, гил, цэцэг дөрвөн өнгө бүгд хасагдана.</p>
+      </div>
+      <p class="deck-warn" id="deckWarn" hidden></p>
+    </section>
+
+    <section class="panel">
       <label class="toggle">
         <input type="checkbox" id="optAce" checked>
         <span class="tg"></span>
-        <span class="tg-text">Хөзрийн тамгатай хүн гэр эхлэхдээ түүгээрээ заавал эхэлнэ</span>
+        <span class="tg-text">Хөзрийн тамгатай хүн гарахдаа түүгээрээ заавал гарна</span>
       </label>
     </section>
 
@@ -240,8 +257,9 @@
     <header><h3>Муушигийн дүрэм</h3><button class="x" data-close aria-label="Хаах">✕</button></header>
     <div class="sheet-body rules">
       <h4>Хөзөр</h4>
-      <p>2–5 тоглогч. 32 мод: 7, 8, 9, 10, Б (боол), Х (хатан), Н (ноён), Т (тамга). 2 тоглогчтой бол 7, 8, 9-ийг хасаж 20 модоор тоглоно.</p>
-      <p>Хүч: 7 &lt; 8 &lt; 9 &lt; 10 &lt; боол &lt; хатан &lt; ноён &lt; тамга. Хөзөр өнгө бусад бүх өнгийг дарна.</p>
+      <p>2–5 тоглогч. 32 мод: 7, 8, 9, 10, J (боол), Q (хатан), K (ноён), A (тамга). 2 тоглогчтой бол 7, 8, 9-ийг автоматаар хасаж 20 модоор тоглоно.</p>
+      <p>Өрөө нээхдээ эзэн «Хөзөр хасах» товчоор хэдэн модоор тоглохоо сонгоно: жишээ нь «7 хасах»-ыг сонговол бөөр, дөрвөлжин, гил, цэцэг дөрвөн 7 бүгд хасагдана.</p>
+      <p>Хүч: 7 &lt; 8 &lt; 9 &lt; 10 &lt; J боол &lt; Q хатан &lt; K ноён &lt; A тамга. Хөзөр өнгө бусад бүх өнгийг дарна.</p>
       <p class="suits-line">Өнгө: <span class="red">♥</span> бөөр, <span class="red">♦</span> дөрвөлжин, ♠ гил, ♣ цэцэг.</p>
       <h4>Бэлтгэл</h4>
       <p>Хүн бүр 15 оноотой эхэлнэ. Тараагч хүн бүрт 5 мод тарааж, нэг мод сөхнө — түүний өнгө хөзөр болно. Үлдсэн нь газрын мод. Тараагч гар бүрт нар зөв шилжинэ. Тараагчийн дараагийн хүн нь аман хүзүү.</p>
@@ -250,19 +268,19 @@
       <h4>Мод солих</h4>
       <p>Орсон хүмүүс аман хүзүүнээс нар зөв ээлжлэн 0–5 мод сольж, газраас авна. Газрын мод дуусвал цааш солихгүй. Хаясан мод дахин ашиглагдахгүй.</p>
       <p>Орсон тараагч нэг модоо хаяж, сөхсөн хөзрийг авч болно. Үүнийг оруулаад нийт 5-аас ихгүй мод солино. Бусдад зөвхөн хэдэн мод сольсон тоо харагдана.</p>
-      <h4>Гэр авах</h4>
-      <p>Эхний гэрийг аман хүзүү эхэлнэ; тэр өнжсөн бол нар зөв дараагийн орсон хүн. Дараа нь гэр авсан хүн эхэлнэ.</p>
+      <h4>Гарах, идэх</h4>
+      <p>Эхлээд аман хүзүү гарна; тэр өнжсөн бол нар зөв дараагийн орсон хүн гарна. Дараа нь идсэн хүн гарна.</p>
       <ul>
         <li>Гарсан өнгө байвал заавал тэр өнгөөр явна. Ширээн дээрх хамгийн хүчтэй модыг дарж чадах мод байвал заавал дарна.</li>
         <li>Тэр өнгө байхгүй бол заавал хөзөр тавина. Өмнө нь хөзөр тавьсан бол чадвал түүнээс илүү хөзөр тавина.</li>
         <li>Өнгө ч, хөзөр ч байхгүй бол дурын мод хаяна.</li>
-        <li>Хөзөр гарсан бол хамгийн хүчтэй хөзөр, гараагүй бол гарсан өнгийн хамгийн хүчтэй мод гэрийг авна.</li>
-        <li>Хөзрийн тамгатай хүн гэр эхлэх ээлжиндээ түүгээрээ заавал эхэлнэ (өрөөний эзэн унтрааж болно).</li>
+        <li>Хөзөр гарсан бол хамгийн хүчтэй хөзөр, гараагүй бол гарсан өнгийн хамгийн хүчтэй мод иднэ.</li>
+        <li>Хөзрийн тамгатай хүн гарах ээлжиндээ түүгээрээ заавал гарна (өрөөний эзэн унтрааж болно).</li>
       </ul>
       <h4>Оноо</h4>
-      <p>5 гэр дууссаны дараа авсан гэр бүрт 1 оноо хасна. Орсон боловч нэг ч гэр аваагүй бол 5 оноо нэмнэ.</p>
+      <p>5 тойрог дууссаны дараа идсэн бүрт 1 оноо хасна. Орсон боловч нэг ч идээгүй бол 5 оноо нэмнэ.</p>
       <h4>Хожил</h4>
-      <p>Гарын эцэст 0 буюу түүнээс доош хүрсэн хүн хожно. Хэд хэдэн хүн хүрвэл хамгийн бага оноотой нь, тэнцвэл тэр гарт олон гэр авсан нь хожно. Тэгсэн ч тэнцвэл хамтдаа хожно.</p>
+      <p>Гарын эцэст 0 буюу түүнээс доош хүрсэн хүн хожно. Хэд хэдэн хүн хүрвэл хамгийн бага оноотой нь, тэнцвэл тэр гарт олон идсэн нь хожно. Тэгсэн ч тэнцвэл хамтдаа хожно.</p>
       <h4>Тоглох</h4>
       <p>Тавьж болох мод тод, болохгүй нь бүдэг харагдана. Модоо товшиж сонгоод «Тавих» дарна, эсвэл дахин товшино. Холболт тасарвал хуудсаа дахин ачаалахад өөрийн суудал, модоо буцааж авна.</p>
       <p class="muted">Мөнгө, бооцоогүй — зөвхөн зугаа цэнгэл.</p>
@@ -274,7 +292,7 @@
   <div class="sheet wide">
     <header><h3>Онооны хүснэгт</h3><button class="x" data-close aria-label="Хаах">✕</button></header>
     <div class="sheet-body"><div class="score-wrap" id="scoreTable"></div>
-      <p class="muted small">«өнж» — өнжсөн. Хасах тэмдэг — авсан гэр, +5 — орсон боловч гэр аваагүй.</p></div>
+      <p class="muted small">«өнж» — өнжсөн. Хасах тэмдэг — идсэн тоо, +5 — орсон боловч идээгүй.</p></div>
   </div>
 </div>
 
@@ -324,12 +342,12 @@
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
-<script src="js/rules.js?v=3"></script>
-<script src="js/bot.js?v=3"></script>
-<script src="js/cards.js?v=3"></script>
-<script src="js/sound.js?v=3"></script>
-<script src="js/config.js?v=3"></script>
-<script src="js/net.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/rules.js?v=4"></script>
+<script src="js/bot.js?v=4"></script>
+<script src="js/cards.js?v=4"></script>
+<script src="js/sound.js?v=4"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/net.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

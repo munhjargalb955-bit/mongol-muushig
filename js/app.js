@@ -36,7 +36,7 @@
     selKey: null,
     lastSeq: null,
     lastGameNo: null,
-    hold: null, // гэр дууссаны дараа ширээг түр харуулах: {cards, winner, timer}
+    hold: null, // идсэний дараа ширээг түр харуулах: {cards, winner, timer}
     pendingModal: null,
     handShown: null,
     overShown: null,
@@ -46,6 +46,7 @@
     dealAnim: false,
     flyFrom: null,
     touched: false,
+    deckOpen: false,
   };
 
   // ------------------------------------------------------------------
@@ -259,7 +260,7 @@
         ui.pendingModal = 'over';
       }
     }
-    // Шинэ гэр эхэлбэл өмнөх гэрийн харуулгыг зогсооно
+    // Шинэ тойрог эхэлбэл өмнөх тойргийн харуулгыг зогсооно
     if (ui.hold && g.trick.length) { clearTimeout(ui.hold.timer); ui.hold = null; }
     if (ui.pendingModal && !ui.hold) showPending();
   }
@@ -400,11 +401,30 @@
     const opt = $('#optAce');
     opt.checked = !!v.options.aceLead;
     opt.disabled = !host;
+    // Хэдэн модоор тоглох (хөзөр хасах)
+    const n = v.players.length;
+    const removed = R.removedRanks(n, v.options.remove);
+    const size = R.deckSize(n, v.options.remove);
+    const need = R.minDeck(Math.max(n, R.MIN_PLAYERS));
+    const short = n >= R.MIN_PLAYERS && size < need;
+    $('#deckSize').textContent = size + ' мод';
+    $('#deckNote').textContent = removed.length
+      ? '· ' + removed.join(', ') + ' хасагдсан' + (v.options.remove == null ? ' (2 тоглогчид автоматаар)' : '')
+      : '· бүх мод';
+    $$('#deckOpts input').forEach(i => { i.checked = removed.includes(i.value); i.disabled = !host; });
+    const bd = $('#btnDeck');
+    bd.hidden = !host;
+    bd.classList.toggle('open', !!ui.deckOpen);
+    bd.setAttribute('aria-expanded', ui.deckOpen ? 'true' : 'false');
+    $('#deckOpts').hidden = !(host && ui.deckOpen);
+    const warn = $('#deckWarn');
+    warn.hidden = !short;
+    warn.textContent = short ? n + ' тоглогчид дор хаяж ' + need + ' мод хэрэгтэй. Хасах модоо цөөлнө үү.' : '';
     const start = $('#btnStart');
     start.hidden = !host;
-    start.disabled = v.players.length < R.MIN_PLAYERS;
+    start.disabled = n < R.MIN_PLAYERS || short;
     $('#lobbyHint').textContent = host
-      ? (v.players.length < R.MIN_PLAYERS ? 'Дор хаяж 2 тоглогч хэрэгтэй. Найзаа урих эсвэл бот нэмнэ үү.' : 'Бүгд бэлэн бол «Эхлэх» дарна уу.')
+      ? (n < R.MIN_PLAYERS ? 'Дор хаяж 2 тоглогч хэрэгтэй. Найзаа урих эсвэл бот нэмнэ үү.' : short ? 'Мод хүрэлцэхгүй байна.' : 'Бүгд бэлэн бол «Эхлэх» дарна уу.')
       : 'Эзэн тоглолтыг эхлүүлэхийг хүлээж байна…';
   }
 
@@ -435,7 +455,7 @@
 
   function tricksPill(p, g) {
     if (p.status !== 'in' || g.phase === 'bid') return '';
-    return '<span class="tricks-pill' + (p.tricks ? ' has' : '') + '">Гэр ' + p.tricks + '</span>';
+    return '<span class="tricks-pill' + (p.tricks ? ' has' : '') + '">Идсэн ' + p.tricks + '</span>';
   }
 
   function renderGame() {
@@ -472,8 +492,8 @@
     }).join('');
 
     // Ширээ
-    const trickLabel = g.phase === 'play' ? 'Гэр <b>' + Math.min(g.trickNo + 1, R.TRICKS) + '/' + R.TRICKS + '</b>' : '';
-    $('#tableInfo').innerHTML = '<span></span><span>' + g.handNo + '-р гар' + (trickLabel ? ' · ' + trickLabel : '') + '</span>';
+    const trickLabel = g.phase === 'play' ? 'Тойрог <b>' + Math.min(g.trickNo + 1, R.TRICKS) + '/' + R.TRICKS + '</b>' : '';
+    $('#tableInfo').innerHTML = '<span>' + g.deckSize + ' мод</span><span>' + g.handNo + '-р гар' + (trickLabel ? ' · ' + trickLabel : '') + '</span>';
     const talon = g.talonCount > 0
       ? '<div class="talon">' + C.back().repeat(Math.min(3, g.talonCount)) + '<div class="cnt">Газар ' + g.talonCount + '</div></div>'
       : '<div class="talon empty"><div class="cnt">Газар 0</div></div>';
@@ -490,7 +510,7 @@
     let trickHtml;
     if (ui.hold) {
       trickHtml = ui.hold.cards.map(t => tcard(t, t.pid === ui.hold.winner)).join('') +
-        '<div class="trick-win-label">' + (ui.hold.winner === me ? 'Та гэр авлаа!' : nm(ui.hold.winner) + ' гэр авлаа') + '</div>';
+        '<div class="trick-win-label">' + (ui.hold.winner === me ? 'Та идлээ!' : nm(ui.hold.winner) + ' идлээ') + '</div>';
     } else if (g.trick.length) {
       trickHtml = g.trick.map(t => tcard(t, t.pid === g.best)).join('');
     } else {
@@ -525,7 +545,7 @@
   function emptyTableText(g) {
     if (g.phase === 'bid') return 'Орох, өнжихийг сонгож байна';
     if (g.phase === 'exchange') return 'Мод сольж байна';
-    if (g.phase === 'play') return g.turn === g.you ? 'Гэрээ эхлүүлнэ үү' : 'Гэр эхлэхийг хүлээж байна';
+    if (g.phase === 'play') return g.turn === g.you ? 'Гарна уу' : 'Гарахыг хүлээж байна';
     if (g.phase === 'handEnd') return 'Гар дууслаа';
     return 'Тоглолт дууслаа';
   }
@@ -533,7 +553,7 @@
   function statusText(g, myTurn, meP) {
     const turnName = g.turn ? nm(g.turn) : '';
     if (g.phase === 'bid') {
-      if (myTurn) return { main: 'Таны ээлж: орох уу, өнжих үү?', sub: 'Орвол авсан гэр бүрт −1, нэг ч гэр авахгүй бол +5. Өнжвөл оноо өөрчлөгдөхгүй.', mine: true };
+      if (myTurn) return { main: 'Таны ээлж: орох уу, өнжих үү?', sub: 'Орвол идсэн бүрт −1, нэг ч идэхгүй бол +5. Өнжвөл оноо өөрчлөгдөхгүй.', mine: true };
       return { main: turnName + ' бодож байна…', sub: meP.status === 'in' ? 'Та орсон' : meP.status === 'out' ? 'Та өнжсөн' : '' };
     }
     if (g.phase === 'exchange') {
@@ -546,13 +566,13 @@
       return { main: turnName + ' мод сольж байна…', sub: meP.status === 'out' ? 'Та энэ гарт өнжсөн' : '' };
     }
     if (g.phase === 'play') {
-      if (ui.hold) return { main: ui.hold.winner === g.you ? 'Та гэр авлаа' : nm(ui.hold.winner) + ' гэр авлаа', sub: '' };
+      if (ui.hold) return { main: ui.hold.winner === g.you ? 'Та идлээ' : nm(ui.hold.winner) + ' идлээ', sub: '' };
       if (myTurn) {
         const lead = !g.trick.length;
         const sub = lead && g.legal && g.legal.length === 1 && g.options.aceLead && g.legal[0] === 'A' + g.trump
-          ? 'Хөзрийн тамгаараа заавал эхэлнэ'
+          ? 'Хөзрийн тамгаараа заавал гарна'
           : 'Тод модноос сонгоод «Тавих» дарна уу (эсвэл дахин товшино)';
-        return { main: lead ? 'Таны ээлж: гэр эхлүүлнэ' : 'Таны ээлж: мод тавина', sub, mine: true };
+        return { main: lead ? 'Таны ээлж: гарна уу' : 'Таны ээлж: мод тавина', sub, mine: true };
       }
       return { main: 'Ээлж: ' + turnName, sub: meP.status === 'out' ? 'Та энэ гарт өнжсөн' : '' };
     }
@@ -607,7 +627,7 @@
       html = v.isHost ? '<button class="btn primary" data-act="again">Дахин тоглох</button>' : '<div class="note">Эзэн дахин эхлүүлэхийг хүлээж байна…</div>';
       html += '<button class="btn ghost" data-act="result">Үр дүн</button>';
     } else if (meP.status === 'out' && g.phase === 'play') {
-      html = '<div class="note">Та энэ гарт өнжсөн. Бусад нь гэр авч байна.</div>';
+      html = '<div class="note">Та энэ гарт өнжсөн. Бусад нь тоглож байна.</div>';
     }
     el.innerHTML = html;
   }
@@ -623,12 +643,12 @@
     const rows = g.players.map(p => {
       const c = row.cells[p.id];
       const cls = c.delta < 0 ? 'neg' : c.delta > 0 ? 'pos' : 'zero';
-      const what = c.played ? (c.tricks ? c.tricks + ' гэр' : '0 гэр') : 'Өнжсөн';
+      const what = c.played ? (c.tricks ? c.tricks + ' идсэн' : 'Идээгүй') : 'Өнжсөн';
       return '<div class="res-row' + (p.id === g.you ? ' me' : '') + '"><span class="nm">' + esc(p.name) + '</span>' +
         '<span class="muted small">' + what + '</span><span class="dl ' + cls + '">' + (c.played ? minus(c.delta) : '·') + '</span>' +
         '<span class="tot">' + c.score + '</span></div>';
     }).join('');
-    $('#handResult').innerHTML = '<div class="res-head"><span>Тоглогч</span><span>Гэр</span><span>Өөрчлөлт</span><span>Оноо</span></div>' +
+    $('#handResult').innerHTML = '<div class="res-head"><span>Тоглогч</span><span>Идсэн</span><span>Өөрчлөлт</span><span>Оноо</span></div>' +
       '<div class="res-list">' + rows + '</div><div class="next-count" id="nextCount"></div>';
     openModal('#mHand');
     const until = Date.now() + NEXT_MS;
@@ -652,11 +672,11 @@
     let sub = '';
     const last = g.history[g.history.length - 1];
     const zero = g.players.filter(p => p.score <= 0);
-    if (winners.length > 1) sub = 'Оноо болон авсан гэрийн тоо тэнцсэн тул хамтдаа хожлоо.';
+    if (winners.length > 1) sub = 'Оноо болон идсэн тоо тэнцсэн тул хамтдаа хожлоо.';
     else if (zero.length > 1) {
       const scores = zero.map(p => p.score);
       sub = Math.min.apply(null, scores) === Math.max.apply(null, scores)
-        ? 'Хэд хэдэн хүн 0-д хүрч оноо тэнцсэн тул энэ гарт олон гэр авсан нь хожлоо.'
+        ? 'Хэд хэдэн хүн 0-д хүрч оноо тэнцсэн тул энэ гарт олон идсэн нь хожлоо.'
         : 'Хэд хэдэн хүн 0-д хүрсэн тул хамгийн бага оноотой нь хожлоо.';
     } else sub = '0 буюу түүнээс доош оноонд хүрлээ.';
     const sorted = g.players.slice().sort((a, b) => a.score - b.score || (last.cells[b.id].tricks - last.cells[a.id].tricks));
@@ -796,6 +816,11 @@
       const rm = e.target.closest('[data-rm]');
       if (rm) s.removePlayer(rm.dataset.rm);
       if (e.target.closest('[data-addbot]')) s.addBot();
+    });
+    $('#btnDeck').addEventListener('click', () => { ui.deckOpen = !ui.deckOpen; if (ui.view && ui.view.phase === 'lobby') renderLobby(ui.view); });
+    $('#deckOpts').addEventListener('change', () => {
+      if (!ui.session || !ui.session.isHost) return;
+      ui.session.setOption('remove', $$('#deckOpts input').filter(i => i.checked).map(i => i.value));
     });
     $('#optAce').addEventListener('change', e => { if (ui.session && ui.session.isHost) ui.session.setOption('aceLead', e.target.checked); });
     $('#btnStart').addEventListener('click', () => { if (ui.session && ui.session.isHost) ui.session.start(); });

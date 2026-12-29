@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function (R) {
   'use strict';
 
-  // Нэг модны гэр авах магадлалын барагцаа
+  // Нэг модоор идэх магадлалын барагцаа
   const TRUMP_W = { '7': 0.3, '8': 0.35, '9': 0.42, '10': 0.5, J: 0.6, Q: 0.72, K: 0.85, A: 1 };
   const SIDE_W = { '7': 0, '8': 0, '9': 0, '10': 0.05, J: 0.1, Q: 0.2, K: 0.4, A: 0.75 };
 
@@ -72,7 +72,7 @@
     const best = R.bestOf(v.trick, trump).card;
     const winners = legal.filter(c => R.beats(c, best, trump));
     if (winners.length) {
-      // Хамгийн бага хүчтэйгээр гэрийг авна
+      // Хамгийн бага хүчтэйгээр иднэ
       const sideW = byVal(winners.filter(c => R.suitOf(c) !== trump));
       if (sideW.length) return { type: 'play', card: sideW[0] };
       return { type: 'play', card: byVal(winners)[0] };

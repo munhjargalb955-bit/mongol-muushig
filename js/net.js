@@ -15,7 +15,7 @@
   const BOT_NAMES = ['Болд', 'Сараа', 'Тэмүүжин', 'Наран', 'Дулмаа', 'Ганзориг', 'Оюун', 'Бат-Эрдэнэ'];
   const params = new URLSearchParams(location.search);
   const SPEED = params.has('fast') ? 0.25 : 1; // тестэд зориулсан хурдасгал
-  const TRICK_HOLD_MS = 1500; // гэр дууссаны дараа ширээг харуулах хугацаа (app.js-тэй ижил)
+  const TRICK_HOLD_MS = 1500; // идсэний дараа ширээг харуулах хугацаа (app.js-тэй ижил)
   const NEXT_HAND_MS = 10000; // гар дууссаны дараа дараагийн гар автоматаар эхлэх
 
   function randCode() { return String(10000 + Math.floor(Math.random() * 90000)); }
@@ -65,7 +65,7 @@
         this.code = this.local ? null : randCode();
         this.players = [{ id: 'p1', token: opts.token, name: cleanName(opts.name) || 'Эзэн', isBot: false, isHost: true, online: true }];
         this.nextId = 2;
-        this.options = { aceLead: true };
+        this.options = { aceLead: true, remove: null };
         this.phase = 'lobby';
         this.game = null;
         this.gameNo = 0;
@@ -281,6 +281,7 @@
     setOption(key, value) {
       if (this.phase !== 'lobby') return;
       if (key === 'aceLead') this.options.aceLead = !!value;
+      if (key === 'remove') this.options.remove = Array.isArray(value) ? R.REMOVABLE.filter(r => value.includes(r)) : null;
       this.changed();
     }
 
@@ -311,6 +312,11 @@
 
     start() {
       if (this.players.length < R.MIN_PLAYERS) { this.h.onError('Дор хаяж 2 тоглогч хэрэгтэй'); return; }
+      const n = this.players.length;
+      if (R.deckSize(n, this.options.remove) < R.minDeck(n)) {
+        this.h.onError(n + ' тоглогчид дор хаяж ' + R.minDeck(n) + ' мод хэрэгтэй. «Хөзөр хасах»-аас цөөн мод хасна уу.');
+        return;
+      }
       this.game = R.newGame({ players: this.players.map(p => ({ id: p.id, name: p.name })), options: this.options });
       this.phase = 'playing';
       this.gameNo = (this.gameNo || 0) + 1;
