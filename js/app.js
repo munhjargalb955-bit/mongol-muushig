@@ -6,6 +6,7 @@
   const Net = window.MuushigNet;
   const C = window.MuushigCards;
   const S = window.MuushigSound;
+  const FX = window.FX;
 
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
@@ -312,7 +313,6 @@
     const el = document.querySelector('#hand .card[data-cid="' + card + '"]');
     return el ? el.getBoundingClientRect() : null;
   }
-  function center(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
   function bubble(pid, text, cls) {
     const el = chipEl(pid);
@@ -330,39 +330,18 @@
   function flyIn() {
     const f = ui.flyFrom;
     ui.flyFrom = null;
-    if (!f || !Element.prototype.animate) return;
+    if (!f) return;
     const el = document.querySelector('#trick .card[data-cid="' + f.card + '"]');
     if (!el) return;
-    const to = el.getBoundingClientRect();
     let from = f.rect;
     if (!from) { const c = chipEl(f.pid); if (c) from = c.getBoundingClientRect(); }
     if (!from) return;
-    const a = center(from), b = center(to);
-    const sc = Math.max(0.35, Math.min(1.3, from.width / to.width));
-    el.animate([
-      { transform: 'translate(' + (a.x - b.x) + 'px,' + (a.y - b.y) + 'px) scale(' + (f.rect ? sc : 0.4) + ')', opacity: f.rect ? 1 : 0.2 },
-      { transform: 'none', opacity: 1 },
-    ], { duration: 320, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    FX.fly(el, from, f.rect ? {} : { scale: 0.4, fade: true });
   }
 
   function collectTrick(winner, done) {
     // Хуудас харагдахгүй үед хөдөлгөөн зогсдог тул нөөц таймераар заавал дуусгана
-    let called = false;
-    const finish = () => { if (!called) { called = true; done(); } };
-    const cards = $$('#trick .card');
-    const target = chipEl(winner);
-    if (!cards.length || !target || !Element.prototype.animate || document.hidden) { finish(); return; }
-    setTimeout(finish, 520);
-    const t = center(target.getBoundingClientRect());
-    let left = cards.length;
-    for (const el of cards) {
-      const c = center(el.getBoundingClientRect());
-      const an = el.animate([
-        { transform: 'none', opacity: 1 },
-        { transform: 'translate(' + (t.x - c.x) + 'px,' + (t.y - c.y) + 'px) scale(.3) rotate(8deg)', opacity: 0 },
-      ], { duration: 380, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' });
-      an.onfinish = () => { if (--left === 0) finish(); };
-    }
+    FX.collect($$('#trick .card'), chipEl(winner), done);
   }
 
   // ------------------------------------------------------------------
@@ -585,7 +564,10 @@
     const legal = new Set(g.legal || []);
     const animate = ui.dealAnim;
     ui.dealAnim = false;
-    $('#hand').innerHTML = hand.map((c, i) => {
+    const prev = ui.prevHand || [];
+    const drawn = !animate && g.phase === 'exchange' && prev.length ? hand.filter(c => !prev.includes(c)) : [];
+    ui.prevHand = hand.slice();
+    $('#hand').innerHTML = hand.map(c => {
       const cls = [];
       if (g.phase === 'play' && myTurn && !ui.hold) {
         cls.push(legal.has(c) ? 'legal' : 'illegal');
@@ -596,10 +578,16 @@
       } else if (meP.status === 'out') {
         cls.push('dim');
       }
-      if (animate) cls.push('deal-in');
-      const style = animate ? ' style="animation-delay:' + (i * 70) + 'ms"' : '';
-      return C.face(c, { cls: cls.join(' '), attrs: style });
+      return C.face(c, { cls: cls.join(' ') });
     }).join('');
+    FX.fan($('#hand'));
+    const talon = $('#deckArea .talon') || $('#deckArea');
+    if (animate) {
+      FX.deal($$('#hand .card'), talon);
+      FX.flip($('#deckArea .trump-slot .card'), { delay: 200 });
+    } else if (drawn.length) {
+      drawn.forEach((c, i) => FX.fly(document.querySelector('#hand .card[data-cid="' + c + '"]'), talon, { delay: i * 40, rotate: -8 }));
+    }
   }
 
   function renderActions(g, myTurn, meP) {
@@ -686,6 +674,7 @@
       '<p class="over-sub">' + sub + '<br><span class="muted small">' + g.history.length + ' гар тоглосон</span></p><div class="final">' + rows + '</div>';
     $('#btnAgain').hidden = !v.isHost;
     $('#againHint').hidden = v.isHost;
+    FX.result($('#mOver .sheet'), iWon);
     openModal('#mOver');
     setTimeout(() => S.play(iWon ? 'win' : 'lose'), 150);
   }

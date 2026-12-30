@@ -57,10 +57,23 @@
     join() { tone(520, 0.12, 'sine', 0.1); tone(780, 0.16, 'sine', 0.08, 0.09); },
   };
 
+  // Kenney Casino Audio бичлэг (effects.js). Ачаалаагүй бол дээрх синтез дуу гарна.
+  const SAMPLES = {
+    card: { kind: 'place' },
+    deal: { kind: 'deal', count: 5, gap: 0.06 },
+    swap: { kind: 'take', count: 2, gap: 0.09 },
+    trick: { kind: 'fan', gain: 0.7 },
+    myTrick: { kind: 'fan', gain: 0.7, then: () => { tone(660, 0.12, 'triangle', 0.08, 0.05); tone(880, 0.18, 'triangle', 0.07, 0.14); } },
+  };
+
   window.MuushigSound = {
     play(name) {
       if (!enabled || !SOUNDS[name]) return;
-      try { if (ac()) SOUNDS[name](); } catch (e) { /* дуу гарахгүй байж болно */ }
+      try {
+        const sm = SAMPLES[name];
+        if (sm && window.FX && window.FX.sample(sm.kind, sm)) { if (sm.then && ac()) sm.then(); return; }
+        if (ac()) SOUNDS[name]();
+      } catch (e) { /* дуу гарахгүй байж болно */ }
     },
     unlock() { if (enabled) try { ac(); } catch (e) { /* */ } },
     get enabled() { return enabled; },

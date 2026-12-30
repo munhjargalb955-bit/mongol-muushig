@@ -1,13 +1,17 @@
 <!DOCTYPE html>
-<html lang="mn">
+<html lang="mn" data-game="muushig">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#0f2350">
+<meta name="theme-color" content="#0b1838">
 <meta name="description" content="Муушиг — найзуудтайгаа онлайнаар тоглох монгол хөзрийн тоглоом">
 <title>Муушиг</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f2350'/%3E%3Cg transform='translate(32 32) rotate(45)' fill='none' stroke='%23e3b341' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M-11 -11H11V11H-11Z M-11 -4H11 M-11 4H11 M-4 -11V11 M4 -11V11'/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="preload" href="fonts/rubik-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/rubik-cyrillic-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/unbounded-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/theme.css?v=5">
 </head>
 <body>
 
@@ -102,14 +106,20 @@
   </symbol>
 
   <!-- Модны ар тал -->
+  <symbol id="hee-corner" viewBox="0 0 24 24">
+    <path d="M23 1H1V23 M19 1V5H5V19H1 M15 5V9H9V15H5" fill="none" stroke="#c9a04a" stroke-width="1.6"/>
+  </symbol>
   <symbol id="card-back" viewBox="0 0 70 98">
-    <rect width="70" height="98" rx="5" fill="#14306b"/>
-    <rect x="3" y="3" width="64" height="92" rx="3.5" fill="none" stroke="#e3b341" stroke-width="1.2"/>
-    <rect x="5.5" y="5.5" width="59" height="87" rx="2" fill="url(#alhan)" opacity=".5"/>
-    <rect x="11" y="11" width="48" height="76" rx="2" fill="#14306b" stroke="#e3b341" stroke-width=".9"/>
-    <path d="M35 16L39 21L35 26L31 21Z M35 72L39 77L35 82L31 77Z" fill="#c22a33" stroke="#e3b341" stroke-width=".7"/>
+    <rect width="70" height="98" rx="5" fill="#122a5e"/>
+    <rect x="3" y="3" width="64" height="92" rx="3.5" fill="none" stroke="#e8b53e" stroke-width="1.2"/>
+    <rect x="5.5" y="5.5" width="59" height="87" rx="2" fill="url(#cb-alhan)" opacity=".55"/>
+    <rect x="11" y="11" width="48" height="76" rx="2" fill="#122a5e" stroke="#e8b53e" stroke-width=".9"/>
+    <path d="M35 16L39 21L35 26L31 21Z M35 72L39 77L35 82L31 77Z" fill="#e8b53e"/>
     <use href="#ulzii" x="17" y="31" width="36" height="36"/>
   </symbol>
+  <pattern id="cb-alhan" width="8" height="8" patternUnits="userSpaceOnUse">
+    <path d="M0 7.4H8M6.6 7.4V1H1.4V5.6H4.6V3.2" fill="none" stroke="#e8b53e" stroke-width="1"/>
+  </pattern>
 
   <!-- Дүрс тэмдэгүүд -->
   <symbol id="i-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol>
@@ -343,12 +353,15 @@
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu" crossorigin="anonymous"></script>
-<script src="js/rules.js?v=4"></script>
-<script src="js/bot.js?v=4"></script>
-<script src="js/cards.js?v=4"></script>
-<script src="js/sound.js?v=4"></script>
-<script src="js/config.js?v=4"></script>
-<script src="js/net.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/rules.js?v=5"></script>
+<script src="js/bot.js?v=5"></script>
+<script src="js/cards.js?v=5"></script>
+<script src="js/sound.js?v=5"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/net.js?v=5"></script>
+<script src="vendor/anime.min.js?v=3.2.2"></script>
+<script src="vendor/confetti.browser.js?v=1.9.3"></script>
+<script src="js/effects.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

@@ -443,3 +443,17 @@ table.sc .suit-ic.black { color: #dfe6f7; }
 .chk:has(input:checked) { background: rgba(194, 42, 51, .35); border-color: #ff6a6a; }
 .chk:has(input:disabled) { cursor: default; opacity: .8; }
 .deck-warn { color: #ffb0b0; background: rgba(194, 42, 51, .2); border: 1px solid rgba(255, 106, 106, .5); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; margin: 10px 0 0; }
+
+/* ---------- design-v2: Муушигийн нэмэлт (theme.css-ийн дараа хүчинтэй) ---------- */
+/* Ширээний алтан хүрээнээс дотогш */
+.deck-area { left: 20px; top: 40px; }
+/* Сэнс хэлбэрийн гарт мод бага зэрэг давхцана */
+#hand .card { margin: 0 -4px; }
+/* Солих үед хаях мод — улаан хүрээ ("Хаях") */
+#hand .card.sel { box-shadow: 0 0 0 3px #ff6a6a, 0 0 18px 3px rgba(255, 106, 106, .55), 0 16px 26px -8px rgba(0, 0, 0, .7); filter: saturate(.85); }
+#hand .card.sel::after { font-family: var(--font-ui); font-weight: 700; }
+/* Хөзрийн өнгө */
+.trump-chip { font-weight: 700; box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(0, 0, 0, .35); }
+.tricks-pill { font-weight: 700; }
+.tcard.best .card { box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(232, 181, 62, .8); }
+.mini-hand i { background: var(--navy-700); border-color: var(--gold); }
