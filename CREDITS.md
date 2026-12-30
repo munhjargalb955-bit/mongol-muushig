@@ -25,6 +25,6 @@
 | `take-1.mp3`, `take-2.mp3` | `card-shove-1.ogg`, `card-shove-3.ogg` |
 | `flip.mp3` | `card-slide-7.ogg` |
 | `fan.mp3` | `card-fan-1.ogg` |
-| `shuffle.mp3` | `card-shuffle.ogg` |
+| `shuffle.mp3` | `card-shuffle.ogg` (эхний 1.3 сек, төгсгөлд нь намсгасан) |
 
 - Модны дүрс, хээ, товч зэрэг бусад бүх зураг өөрсдийн зурсан SVG/CSS.

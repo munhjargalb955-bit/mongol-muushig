@@ -111,6 +111,27 @@
     setTimeout(fin, 560);
   }
 
+  /** Ар талтай "сүүдэр" мод нэг газраас нөгөө рүү нисээд алга болно (овооноос мод татах г.м.). */
+  function ghost(html, from, to, opts) {
+    opts = opts || {};
+    const fr = rectOf(from), tr = rectOf(to);
+    if (!fr || !tr || !canAnimate()) return Promise.resolve();
+    const g = document.createElement('div');
+    g.className = 'fx-ghost';
+    g.setAttribute('aria-hidden', 'true');
+    g.style.cssText = 'position:fixed;left:' + fr.left + 'px;top:' + fr.top + 'px;width:' + fr.width + 'px;z-index:45;pointer-events:none;';
+    g.innerHTML = html;
+    document.body.appendChild(g);
+    const a = center(fr), b = center(tr);
+    return run(g, {
+      translateX: [0, b.x - a.x],
+      translateY: [0, b.y - a.y],
+      scale: [1, opts.scale != null ? opts.scale : 0.6],
+      opacity: [1, opts.fadeTo != null ? opts.fadeTo : 0.2],
+      easing: 'easeInOutCubic',
+    }, opts.duration || 320, opts.delay || 0, true).then(() => g.remove());
+  }
+
   /** Жижиг "цохилт" — анхаарал татах. */
   function pop(el) {
     if (!el || !canAnimate()) return Promise.resolve();
@@ -130,9 +151,11 @@
       if (k !== key) { rows.push([]); key = k; }
       rows[rows.length - 1].push(c);
     }
+    // Хамгийн захын мод 8° (олон мөртэй бол 4°) хүртэл хазайна — дэлгэцээс гарахгүй
+    const outer = rows.length > 1 ? 4 : 8;
     for (const row of rows) {
       const n = row.length;
-      const step = n <= 1 ? 0 : Math.min(4.2, 24 / (n - 1));
+      const step = n <= 1 ? 0 : Math.min(4.2, (2 * outer) / (n - 1));
       row.forEach((c, i) => {
         const o = i - (n - 1) / 2;
         c.style.setProperty('--fr', (o * step).toFixed(2) + 'deg');
@@ -258,5 +281,5 @@
     if (won) setTimeout(celebrate, 140);
   }
 
-  window.FX = { MAX_MS, reduced, fly, deal, flip, collect, pop, fan, watchHand, sample, unlock, celebrate, result };
+  window.FX = { MAX_MS, reduced, fly, deal, flip, collect, ghost, pop, fan, watchHand, sample, unlock, celebrate, result };
 })();
