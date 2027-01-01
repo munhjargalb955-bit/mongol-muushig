@@ -457,3 +457,11 @@ table.sc .suit-ic.black { color: #dfe6f7; }
 .tricks-pill { font-weight: 700; }
 .tcard.best .card { box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(232, 181, 62, .8); }
 .mini-hand i { background: var(--navy-700); border-color: var(--gold); }
+
+/* Үзэгч: тоглогчдын нээлттэй мод, лобби дахь үзэгч */
+.spec-hand { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 100%; }
+.spec-hand b { font: 700 11px/1 var(--font-ui, system-ui), sans-serif; padding: 2px 3px; border-radius: 3px; background: #f6f1e4; color: #1d2433; box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.spec-hand b.red { color: #b3261e; }
+.spec-hand b.tr { outline: 1px solid var(--gold, #d4a72c); }
+.opp.watchable { cursor: pointer; }
+.seat.watch { opacity: .85; }

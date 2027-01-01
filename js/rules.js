@@ -3,7 +3,7 @@
  * Хөтөч дээр window.MuushigRules, Node дээр module.exports.
  *
  * Мод: зэрэг + өнгө, жишээ нь '7H', '10S', 'AD'.
- * Өнгө: S гил ♠, H бөөр ♥, D дөрвөлжин ♦, C цэцэг ♣.
+ * Өнгө: S гил ♠, H бунд ♥, D дөрвөлжин ♦, C цэцэг ♣.
  * Тоглогчдын дараалал (players массив) = нар зөв.
  */
 (function (root, factory) {
@@ -16,11 +16,12 @@
   const SUITS = ['S', 'H', 'D', 'C'];
   const RANKS = ['7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   const REMOVABLE = ['7', '8', '9']; // өрөөний эзэн «Хөзөр хасах»-аар хасаж болох зэрэг
-  const SUIT_NAME = { S: 'гил', H: 'бөөр', D: 'дөрвөлжин', C: 'цэцэг' };
+  const SUIT_NAME = { S: 'гил', H: 'бунд', D: 'дөрвөлжин', C: 'цэцэг' };
   const RANK_NAME = { '7': '7', '8': '8', '9': '9', '10': '10', J: 'боол', Q: 'хатан', K: 'ноён', A: 'тамга' };
   const RANK_SHORT = { '7': '7', '8': '8', '9': '9', '10': '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 5;
+  const MAX_SKIPS = 3; // нэг хүн дараалан 3-аас олон удаа өнжихгүй
   const HAND_SIZE = 5;
   const TRICKS = 5;
   const START_SCORE = 15;
@@ -176,7 +177,9 @@
       events: [],
       history: [],
       winners: null,
+      skipRun: {},
     };
+    for (const p of players) g.skipRun[p.id] = 0;
     g.options.remove = null;
     if (opts.options && typeof opts.options.aceLead === 'boolean') g.options.aceLead = opts.options.aceLead;
     if (opts.options && Array.isArray(opts.options.remove)) g.options.remove = removedRanks(players.length, opts.options.remove);
@@ -203,6 +206,7 @@
     g.trumpCard = g.deck.shift();
     g.trump = suitOf(g.trumpCard);
     g.trumpTaken = false;
+    g.trumpStep = null;
     g.talon = g.deck;
     delete g.deck;
     g.discards = [];
@@ -234,10 +238,21 @@
       const pid = g.order[g.bidIdx];
       const inCount = g.order.filter(q => g.status[q] === 'in').length;
       const remaining = g.order.length - g.bidIdx;
+      if (skipsOf(g, pid) >= MAX_SKIPS) {
+        // Дараалан 3 удаа өнжсөн: энэ гарт заавал орно
+        g.status[pid] = 'in';
+        g.forced[pid] = true;
+        g.skipRun[pid] = 0;
+        ev(g, { type: 'bid', pid, play: true, forced: true, skips: true });
+        log(g, nameOf(g, pid) + ' ' + MAX_SKIPS + ' удаа дараалан өнжсөн тул заавал орлоо');
+        g.bidIdx++;
+        continue;
+      }
       if (inCount + remaining <= MIN_PLAYERS) {
         // Дор хаяж 2 хүн тоглох ёстой: үлдсэн хүмүүс автоматаар орно
         g.status[pid] = 'in';
         g.forced[pid] = true;
+        g.skipRun[pid] = 0;
         ev(g, { type: 'bid', pid, play: true, forced: true });
         log(g, nameOf(g, pid) + ' автоматаар орлоо');
         g.bidIdx++;
@@ -265,6 +280,13 @@
   function advanceExchange(g) {
     while (g.exIdx < g.exOrder.length) {
       const pid = g.exOrder[g.exIdx];
+      if (g.talon.length === 0 && pid === dealerId(g) && !g.trumpTaken) {
+        // Газар хоосон: тараагч зөвхөн сөхсөн хөзрийг авах эсэхээ сонгоно
+        if (g.exchanged[pid] == null) g.exchanged[pid] = 0;
+        g.trumpStep = pid;
+        g.turn = pid;
+        return;
+      }
       if (!canExchange(g, pid)) {
         // Газрын мод дууссан тул солихгүй
         g.exchanged[pid] = 0;
@@ -343,7 +365,7 @@
   const fail = error => ({ ok: false, error });
 
   /**
-   * action: {type:'bid', play}, {type:'exchange', cards, takeTrump}, {type:'play', card}, {type:'next'}
+   * action: {type:'bid', play}, {type:'exchange', cards, takeTrump}, {type:'trump', card|null}, {type:'play', card}, {type:'next'}
    * Амжилттай бол game-ийг өөрчилж {ok:true}, үгүй бол {ok:false, error}.
    */
   function applyAction(g, pid, action) {
@@ -356,6 +378,7 @@
     else if (g.turn !== pid) res = fail('Таны ээлж биш байна');
     else if (t === 'bid') res = doBid(g, pid, action);
     else if (t === 'exchange') res = doExchange(g, pid, action);
+    else if (t === 'trump') res = doTrump(g, pid, action);
     else if (t === 'play') res = doPlay(g, pid, action);
     else res = fail('Буруу үйлдэл');
     if (res.ok) g.seq++;
@@ -365,7 +388,9 @@
   function doBid(g, pid, a) {
     if (g.phase !== 'bid') return fail('Одоо орох, өнжихийг сонгох үе биш');
     const play = !!a.play;
+    if (!play && skipsOf(g, pid) >= MAX_SKIPS) return fail(MAX_SKIPS + ' удаа дараалан өнжсөн тул энэ гарт заавал орно');
     g.status[pid] = play ? 'in' : 'out';
+    g.skipRun[pid] = play ? 0 : skipsOf(g, pid) + 1;
     ev(g, { type: 'bid', pid, play });
     log(g, nameOf(g, pid) + (play ? ' орлоо' : ' өнжлөө'));
     g.bidIdx++;
@@ -374,13 +399,18 @@
   }
 
   /** Тухайн хүн хэдэн мод хүртэл сольж болох вэ. */
-  function exchangeLimit(g, pid) {
-    const trumpOk = pid === dealerId(g) && !g.trumpTaken;
-    return Math.min(MAX_EXCHANGE, g.talon.length + (trumpOk ? 1 : 0));
+  function exchangeLimit(g) {
+    return Math.min(MAX_EXCHANGE, g.talon.length);
+  }
+
+  function skipsOf(g, pid) {
+    if (!g.skipRun) g.skipRun = {};
+    return g.skipRun[pid] || 0;
   }
 
   function doExchange(g, pid, a) {
     if (g.phase !== 'exchange') return fail('Одоо мод солих үе биш');
+    if (g.trumpStep) return fail('Одоо сөхсөн хөзрийг авах эсэхээ сонгоно');
     const cards = Array.isArray(a.cards) ? a.cards.map(String) : [];
     const hand = g.hands[pid];
     if (new Set(cards).size !== cards.length) return fail('Нэг модыг хоёр удаа сонгосон байна');
@@ -400,6 +430,35 @@
     g.exchanged[pid] = cards.length;
     ev(g, { type: 'exchange', pid, n: cards.length, trump: takeTrump });
     log(g, nameOf(g, pid) + ' ' + (cards.length ? cards.length + ' мод сольлоо' : 'мод солисонгүй') + (takeTrump ? ' (хөзрийг авав)' : ''));
+    if (isDealer && !g.trumpTaken) {
+      // Газраас сольсны дараа тараагч сөхсөн хөзрийг авах эсэхээ тусад нь сонгоно
+      g.trumpStep = pid;
+      return { ok: true };
+    }
+    g.exIdx++;
+    advanceExchange(g);
+    return { ok: true };
+  }
+
+  /** Тараагч сөхсөн хөзрийг авах (нэг модоо хаяна) эсвэл авахгүй. action: {type:'trump', card|null} */
+  function doTrump(g, pid, a) {
+    if (g.phase !== 'exchange' || g.trumpStep !== pid) return fail('Одоо сөхсөн хөзөр авах үе биш');
+    const card = a.card == null ? null : String(a.card);
+    if (card !== null && !g.hands[pid].includes(card)) return fail('Гарт байхгүй мод байна');
+    if (card !== null) {
+      g.hands[pid] = g.hands[pid].filter(c => c !== card);
+      g.discards.push(card);
+      g.hands[pid].push(g.trumpCard);
+      g.trumpTaken = true;
+      g.tookTrump[pid] = true;
+      g.exchanged[pid] = (g.exchanged[pid] || 0) + 1;
+      ev(g, { type: 'trumpTake', pid, take: true });
+      log(g, nameOf(g, pid) + ' сөхсөн хөзрийг авлаа');
+    } else {
+      ev(g, { type: 'trumpTake', pid, take: false });
+      log(g, nameOf(g, pid) + ' сөхсөн хөзрийг авсангүй');
+    }
+    g.trumpStep = null;
     g.exIdx++;
     advanceExchange(g);
     return { ok: true };
@@ -486,6 +545,7 @@
         forced: !!g.forced[p.id],
         exchanged: g.exchanged[p.id],
         tookTrump: !!g.tookTrump[p.id],
+        skips: g.skipRun ? g.skipRun[p.id] || 0 : 0,
         tricks: g.tricks[p.id],
       })),
       you: me ? pid : null,
@@ -501,16 +561,18 @@
     };
     if (me && myTurn && g.phase === 'play') v.legal = legalCards(g.hands[pid], g.trick, g.trump, g.options);
     if (me && myTurn && g.phase === 'exchange') {
-      v.exchangeLimit = exchangeLimit(g, pid);
+      v.exchangeLimit = exchangeLimit(g);
       v.canTakeTrump = pid === dealer && !g.trumpTaken;
+      v.trumpStep = g.trumpStep === pid;
     }
+    v.trumpStepBy = g.phase === 'exchange' ? g.trumpStep || null : null;
     if (g.phase === 'play' || g.phase === 'exchange') v.best = g.trick.length ? bestOf(g.trick, g.trump).pid : null;
     return v;
   }
 
   return {
     SUITS, RANKS, REMOVABLE, SUIT_NAME, RANK_NAME, RANK_SHORT,
-    MIN_PLAYERS, MAX_PLAYERS, HAND_SIZE, TRICKS, START_SCORE, MAX_EXCHANGE, ZERO_PENALTY,
+    MIN_PLAYERS, MAX_PLAYERS, MAX_SKIPS, HAND_SIZE, TRICKS, START_SCORE, MAX_EXCHANGE, ZERO_PENALTY,
     rankOf, suitOf, rankValue, isRed, cardName, makeDeck, removedRanks, deckSize, minDeck, beats, bestOf, legalCards, whyIllegal, trickWinner, sortHand,
     newGame, startHand, applyAction, viewFor, exchangeLimit, findWinners, getPlayer, nameOf, dealerId, amanId, inPlayers,
   };

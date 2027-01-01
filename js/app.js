@@ -222,11 +222,11 @@
     }
     ui.lastSeq = g.seq;
     if (g.phase !== 'handEnd') { closeModal('#mHand'); clearInterval(ui.nextTimer); }
-    const key = g.handNo + ':' + g.phase + ':' + g.turn + ':' + g.trickNo + ':' + g.trick.length;
+    const key = g.handNo + ':' + g.phase + ':' + g.turn + ':' + g.trickNo + ':' + g.trick.length + (g.trumpStepBy ? ':t' : '');
     if (key !== ui.selKey) { ui.selKey = key; ui.sel = []; ui.takeTrump = false; ui.pick = null; }
     renderGame();
     flyIn();
-    const mine = g.turn === g.you && (g.phase === 'bid' || g.phase === 'exchange' || g.phase === 'play');
+    const mine = !g.spectator && g.turn === g.you && (g.phase === 'bid' || g.phase === 'exchange' || g.phase === 'play');
     if (mine && !ui.wasMyTurn) {
       setTimeout(() => S.play('turn'), ui.hold ? HOLD_MS : 120);
       if (ui.touched && navigator.vibrate) try { navigator.vibrate(25); } catch (e) { /* */ }
@@ -242,10 +242,13 @@
       if (e.type === 'deal') { S.play('deal'); ui.dealAnim = true; closeModal('#mHand'); }
       else if (e.type === 'bid') {
         S.play(e.play ? 'bidIn' : 'bidOut');
-        if (e.pid !== me) bubble(e.pid, e.forced ? 'Автоматаар орлоо' : e.play ? 'Орлоо' : 'Өнжлөө', e.play ? 'in' : '');
+        if (e.pid !== me) bubble(e.pid, e.skips ? '3 өнжсөн: заавал орлоо' : e.forced ? 'Автоматаар орлоо' : e.play ? 'Орлоо' : 'Өнжлөө', e.play ? 'in' : '');
       } else if (e.type === 'exchange') {
         if (!e.auto) S.play('swap');
         if (e.pid !== me) bubble(e.pid, (e.n ? e.n + ' мод сольлоо' : 'Солисонгүй') + (e.trump ? ' + хөзөр' : ''), e.trump ? 'gold' : '');
+      } else if (e.type === 'trumpTake') {
+        if (e.take) S.play('swap');
+        if (e.pid !== me) bubble(e.pid, e.take ? 'Хөзрийг авлаа' : 'Хөзөр авсангүй', e.take ? 'gold' : '');
       } else if (e.type === 'play') {
         S.play('card');
         ui.flyFrom = { pid: e.pid, card: e.card, rect: e.pid === me ? handRect(e.card) : null };
@@ -291,7 +294,7 @@
     clearTimeout(ui.autoTimer);
     const v = ui.view;
     const g = v && v.game;
-    if (!g || g.turn !== g.you) return;
+    if (!g || g.spectator || g.turn !== g.you) return;
     const seq = g.seq;
     ui.autoTimer = setTimeout(() => {
       const gv = ui.view && ui.view.game;
@@ -375,6 +378,10 @@
           (host ? '<button class="btn ghost" data-addbot>+ Бот нэмэх</button>' : '') + '</li>');
       }
     }
+    for (const w of v.watchers || []) {
+      rows.push('<li class="seat watch"><span class="avatar">' + initial(w.name) + '</span><span class="nm">' + esc(w.name) + '</span>' +
+        '<span class="tag-pill">Үзэгч</span>' + (w.id === v.you ? '<span class="tag-pill me">Та</span>' : '') + '</li>');
+    }
     $('#seats').innerHTML = rows.join('');
     $('#seatCount').textContent = '(' + v.players.length + '/' + R.MAX_PLAYERS + ')';
     const opt = $('#optAce');
@@ -404,7 +411,17 @@
     start.disabled = n < R.MIN_PLAYERS || short;
     $('#lobbyHint').textContent = host
       ? (n < R.MIN_PLAYERS ? 'Дор хаяж 2 тоглогч хэрэгтэй. Найзаа урих эсвэл бот нэмнэ үү.' : short ? 'Мод хүрэлцэхгүй байна.' : 'Бүгд бэлэн бол «Эхлэх» дарна уу.')
+      : v.spectator ? 'Суудал дүүрсэн тул та үзэгчээр орлоо. Суудал сулрахад автоматаар суулгана.'
       : 'Эзэн тоглолтыг эхлүүлэхийг хүлээж байна…';
+  }
+
+  /** Үзэгчид харагдах нээлттэй мод (жижиг бичгээр). */
+  function specHand(cards, trump) {
+    const sym = { S: '♠', H: '♥', D: '♦', C: '♣' };
+    return '<span class="spec-hand">' + R.sortHand(cards, trump).map(c => {
+      const s = R.suitOf(c);
+      return '<b class="' + (R.isRed(c) ? 'red' : '') + (s === trump ? ' tr' : '') + '">' + R.RANK_SHORT[R.rankOf(c)] + sym[s] + '</b>';
+    }).join('') + '</span>';
   }
 
   // ------------------------------------------------------------------
@@ -442,7 +459,8 @@
     const g = v.game;
     const me = g.you;
     const meP = gp(me);
-    const myTurn = g.turn === me;
+    const spec = !!g.spectator;
+    const myTurn = g.turn === me && !spec;
 
     // Дээд мөр
     $('#tbRoom').innerHTML = v.local ? 'Ботуудтай' : 'Өрөө <b>' + esc(v.room || '') + '</b>';
@@ -461,9 +479,10 @@
       if (p.status === 'out') cls.push('out');
       if (rp.online === false && !rp.botReplaced) cls.push('offline');
       const av = rp.isBot && !rp.botReplaced ? '<svg class="ic"><use href="#i-bot"/></svg>' : initial(p.name);
-      const mini = '<span class="mini-hand">' + '<i></i>'.repeat(Math.min(p.cards, 5)) + '</span>';
+      const mini = spec && g.hands ? specHand(g.hands[p.id] || [], g.trump) : '<span class="mini-hand">' + '<i></i>'.repeat(Math.min(p.cards, 5)) + '</span>';
       const rep = v.isHost && rp.online === false && !rp.isBot ? '<button class="rep" data-rep="' + p.id + '">Бот болгох</button>' : '';
-      return '<div class="' + cls.join(' ') + '" data-pid="' + p.id + '">' + rep +
+      if (spec) cls.push('watchable');
+      return '<div class="' + cls.join(' ') + '" data-pid="' + p.id + '"' + (spec ? ' title="Энэ тоглогчийн байрнаас харах"' : '') + '>' + rep +
         '<div class="opp-top"><span class="avatar">' + av + '</span><span class="nm">' + esc(p.name) + '</span></div>' +
         '<div class="score">' + p.score + '<small>оноо</small></div>' +
         '<div class="meta">' + mini + tricksPill(p, g) + '</div>' +
@@ -478,7 +497,7 @@
       : '<div class="talon empty"><div class="cnt">Газар 0</div></div>';
     let trumpSlot;
     if (!g.trumpTaken) {
-      const lift = myTurn && g.phase === 'exchange' && ui.takeTrump ? ' lift' : '';
+      const lift = g.phase === 'exchange' && g.trumpStepBy ? ' lift' : '';
       trumpSlot = '<div class="trump-slot' + lift + '">' + C.face(g.trumpCard) + '<div class="cnt">Сөхсөн хөзөр</div></div>';
     } else {
       trumpSlot = '<div class="trump-slot taken">' + C.suitIcon(g.trump) + '<div class="cnt">Тараагч авсан</div></div>';
@@ -499,6 +518,7 @@
 
     // Төлөв
     const st = statusText(g, myTurn, meP);
+    if (spec) { st.sub = 'Та үзэгч: ' + esc(meP.name) + '-ийн байрнаас харж байна. Өөр тоглогч дээр дарж сольж болно.'; st.mine = false; }
     const se = $('#status');
     se.className = 'status' + (st.mine ? ' mine' : '');
     se.innerHTML = st.main + (st.sub ? '<span class="sub">' + st.sub + '</span>' : '');
@@ -509,7 +529,7 @@
     const meEl = $('#me');
     meEl.className = meCls.join(' ');
     meEl.innerHTML = '<span class="avatar">' + initial(meP.name) + '</span>' +
-      '<div class="col"><span class="nm">' + esc(meP.name) + ' <span class="muted small">(та)</span></span><div class="badges">' + badgesFor(meP, g) + '</div></div>' +
+      '<div class="col"><span class="nm">' + esc(meP.name) + ' <span class="muted small">' + (spec ? '(үзэж буй)' : '(та)') + '</span></span><div class="badges">' + badgesFor(meP, g) + '</div></div>' +
       tricksPill(meP, g) + '<div class="score">' + meP.score + '<small>оноо</small></div>';
 
     renderHand(g, myTurn, meP);
@@ -517,7 +537,7 @@
   }
 
   function tcard(t, best) {
-    const me = ui.view.game.you;
+    const me = ui.view.game.spectator ? null : ui.view.game.you;
     return '<div class="tcard' + (best ? ' best' : '') + '">' + C.face(t.card) + '<span class="who">' + (t.pid === me ? 'Та' : nm(t.pid)) + '</span></div>';
   }
 
@@ -532,16 +552,26 @@
   function statusText(g, myTurn, meP) {
     const turnName = g.turn ? nm(g.turn) : '';
     if (g.phase === 'bid') {
-      if (myTurn) return { main: 'Таны ээлж: орох уу, өнжих үү?', sub: 'Орвол идсэн бүрт −1, нэг ч идэхгүй бол +5. Өнжвөл оноо өөрчлөгдөхгүй.', mine: true };
+      if (myTurn) {
+        const left = R.MAX_SKIPS - (meP.skips || 0);
+        const sub = left === 1
+          ? 'Та ' + meP.skips + ' удаа дараалан өнжсөн: энэ удаа өнжвөл дараагийн гарт заавал орно.'
+          : 'Орвол идсэн бүрт −1, нэг ч идэхгүй бол +5. Өнжвөл оноо өөрчлөгдөхгүй.';
+        return { main: 'Таны ээлж: орох уу, өнжих үү?', sub, mine: true };
+      }
       return { main: turnName + ' бодож байна…', sub: meP.status === 'in' ? 'Та орсон' : meP.status === 'out' ? 'Та өнжсөн' : '' };
     }
     if (g.phase === 'exchange') {
+      if (myTurn && g.trumpStep) {
+        return { main: 'Сөхсөн хөзрийг авах уу?', sub: 'Хаях нэг модоо товшоод «Хөзрийг авах» дарна уу. Авахгүй бол «Авахгүй».', mine: true };
+      }
       if (myTurn) {
         const lim = g.exchangeLimit;
         let sub = 'Хаях модоо товшиж сонгоно уу. Газарт ' + g.talonCount + ' мод бий.';
-        if (g.canTakeTrump) sub = 'Та тараагч: нэг модоо хаяж сөхсөн хөзрийг авч болно. ' + sub;
+        if (g.canTakeTrump) sub = 'Та тараагч: газраас сольсны дараа сөхсөн хөзрийг авах эсэхээ сонгоно. ' + sub;
         return { main: 'Мод солих: 0–' + lim + ' мод', sub, mine: true };
       }
+      if (g.trumpStepBy) return { main: turnName + ' сөхсөн хөзрийг авах эсэхээ сонгож байна…', sub: meP.status === 'out' ? 'Та энэ гарт өнжсөн' : '' };
       return { main: turnName + ' мод сольж байна…', sub: meP.status === 'out' ? 'Та энэ гарт өнжсөн' : '' };
     }
     if (g.phase === 'play') {
@@ -594,18 +624,19 @@
     const el = $('#actions');
     const v = ui.view;
     let html = '';
-    if (g.phase === 'bid' && myTurn) {
+    if (g.spectator && g.phase !== 'over') {
+      html = '<div class="note">Та үзэгч</div><button class="btn ghost" data-act="scores">Оноо</button>';
+    } else if (g.phase === 'bid' && myTurn) {
       html = '<button class="btn primary" data-act="in">Орох</button><button class="btn ghost" data-act="out">Өнжих</button>';
+    } else if (g.phase === 'exchange' && myTurn && g.trumpStep) {
+      const one = ui.sel.length === 1;
+      html = '<button class="btn primary take" data-act="taketrump"' + (one ? '' : ' disabled') + '>' + (one ? 'Хөзрийг авах' : 'Хаях модоо сонгоно уу') + '</button>' +
+        '<button class="btn ghost" data-act="notrump">Авахгүй</button>';
     } else if (g.phase === 'exchange' && myTurn) {
       const n = ui.sel.length;
       const lim = g.exchangeLimit;
-      if (g.canTakeTrump) {
-        html += '<button class="btn ghost take' + (ui.takeTrump ? ' on' : '') + '" data-act="trump">' + (ui.takeTrump ? '✓ ' : '') + 'Хөзрийг авах</button>';
-      }
-      const needOne = ui.takeTrump && n === 0;
-      const over = n > lim;
-      const label = needOne ? 'Хаях модоо сонгоно уу' : n ? 'Солих (' + n + ')' : 'Солихгүй';
-      html += '<button class="btn primary" data-act="swap"' + (needOne || over ? ' disabled' : '') + '>' + label + '</button>';
+      const label = n ? 'Солих (' + n + ')' : 'Солихгүй';
+      html += '<button class="btn primary" data-act="swap"' + (n > lim ? ' disabled' : '') + '>' + label + '</button>';
     } else if (g.phase === 'play' && myTurn && !ui.hold) {
       const ok = ui.pick && (g.legal || []).includes(ui.pick);
       html = '<button class="btn primary" data-act="play"' + (ok ? '' : ' disabled') + '>Тавих</button>';
@@ -654,8 +685,9 @@
     const v = ui.view;
     const g = v.game;
     const winners = g.winners || [];
-    const iWon = winners.includes(g.you);
-    const names = winners.map(w => (w === g.you ? 'Та' : nm(w)));
+    const you = g.spectator ? null : g.you;
+    const iWon = winners.includes(you);
+    const names = winners.map(w => (w === you ? 'Та' : nm(w)));
     const title = iWon ? (winners.length > 1 ? 'Та хамтдаа хожлоо!' : 'Та хожлоо!') : names.join(', ') + ' хожлоо';
     let sub = '';
     const last = g.history[g.history.length - 1];
@@ -706,9 +738,13 @@
     const el = e.target.closest('.card');
     if (!el || !ui.view || !ui.view.game) return;
     const g = ui.view.game;
-    if (g.turn !== g.you) return;
+    if (g.spectator || g.turn !== g.you) return;
     const c = el.dataset.cid;
-    if (g.phase === 'exchange') {
+    if (g.phase === 'exchange' && g.trumpStep) {
+      ui.sel = ui.sel[0] === c ? [] : [c];
+      S.play('card');
+      renderGame();
+    } else if (g.phase === 'exchange') {
       const i = ui.sel.indexOf(c);
       if (i >= 0) ui.sel.splice(i, 1);
       else {
@@ -741,8 +777,9 @@
     const act = b.dataset.act;
     const g = ui.view && ui.view.game;
     if (act === 'in' || act === 'out') send({ type: 'bid', play: act === 'in' });
-    else if (act === 'trump') { ui.takeTrump = !ui.takeTrump; renderGame(); }
-    else if (act === 'swap') send({ type: 'exchange', cards: ui.sel.slice(), takeTrump: ui.takeTrump });
+    else if (act === 'swap') send({ type: 'exchange', cards: ui.sel.slice() });
+    else if (act === 'taketrump' && ui.sel.length === 1) send({ type: 'trump', card: ui.sel[0] });
+    else if (act === 'notrump') send({ type: 'trump', card: null });
     else if (act === 'play' && ui.pick) playCard(ui.pick);
     else if (act === 'next') { closeModal('#mHand'); send({ type: 'next' }); }
     else if (act === 'scores') { renderScores(); openModal('#mScores'); }
@@ -820,7 +857,9 @@
     $('#actions').addEventListener('click', onAction);
     $('#opps').addEventListener('click', e => {
       const b = e.target.closest('[data-rep]');
-      if (b && ui.session && ui.session.isHost) ui.session.replaceWithBot(b.dataset.rep);
+      if (b && ui.session && ui.session.isHost) { ui.session.replaceWithBot(b.dataset.rep); return; }
+      const o = e.target.closest('.opp.watchable');
+      if (o && ui.session && ui.session.follow) { ui.session.follow(o.dataset.pid); S.play('card'); }
     });
     $('#btnSound').addEventListener('click', () => { S.toggle(); $('#btnSound use').setAttribute('href', S.enabled ? '#i-sound' : '#i-mute'); toast(S.enabled ? 'Дуу асаалаа' : 'Дуу унтраалаа'); });
     $('#btnScores').addEventListener('click', () => { renderScores(); openModal('#mScores'); });

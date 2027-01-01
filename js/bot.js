@@ -43,16 +43,17 @@
     const limit = v.exchangeLimit || 0;
     const sorted = v.hand.slice().sort((a, b) => cardWeight(a, v.trump, n) - cardWeight(b, v.trump, n));
     const keepW = n <= 2 ? 0.2 : 0.35;
-    let drop = sorted.filter(c => cardWeight(c, v.trump, n) < keepW);
-    let takeTrump = false;
-    if (v.canTakeTrump) {
-      // Хөзрийг авахаар бол хамгийн сул модыг солино
-      if (!drop.length && cardWeight(v.trumpCard, v.trump, n) > cardWeight(sorted[0], v.trump, n)) drop = [sorted[0]];
-      if (drop.length) takeTrump = true;
-    }
-    drop = drop.slice(0, limit);
-    if (!drop.length) takeTrump = false;
-    return { type: 'exchange', cards: drop, takeTrump };
+    // Тараагч сөхсөн хөзрийг газраас сольсны дараа тусад нь авна (chooseTrump)
+    const drop = sorted.filter(c => cardWeight(c, v.trump, n) < keepW).slice(0, limit);
+    return { type: 'exchange', cards: drop };
+  }
+
+  /** Газраас сольсны дараах алхам: сөхсөн хөзөр гарын хамгийн сул модноос илүү бол авна. */
+  function chooseTrump(v) {
+    const n = v.players.length;
+    const sorted = v.hand.slice().sort((a, b) => cardWeight(a, v.trump, n) - cardWeight(b, v.trump, n));
+    const take = sorted.length && cardWeight(v.trumpCard, v.trump, n) > cardWeight(sorted[0], v.trump, n);
+    return { type: 'trump', card: take ? sorted[0] : null };
   }
 
   function choosePlay(v) {
@@ -87,7 +88,7 @@
   function chooseAction(v) {
     if (!v || v.turn !== v.you) return null;
     if (v.phase === 'bid') return chooseBid(v);
-    if (v.phase === 'exchange') return chooseExchange(v);
+    if (v.phase === 'exchange') return v.trumpStep ? chooseTrump(v) : chooseExchange(v);
     if (v.phase === 'play') return choosePlay(v);
     return null;
   }

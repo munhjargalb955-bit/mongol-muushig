@@ -35,10 +35,14 @@ function bad(g, pid, a) {
   assert.equal(r.ok, false, 'үйлдэл хориотой байх ёстой: ' + JSON.stringify(a));
   return r;
 }
+/** Солих үеийн нэг алхмыг алгасна: тараагчийн хөзөр авах алхамд «авахгүй». */
+function skipSwap(g) {
+  act(g, g.turn, g.trumpStep ? { type: 'trump', card: null } : { type: 'exchange', cards: [] });
+}
 /** Бүгд орж, хэн ч солихгүйгээр тоглох үе рүү шилжинэ. */
 function allInNoSwap(g) {
   while (g.phase === 'bid') act(g, g.turn, { type: 'bid', play: true });
-  while (g.phase === 'exchange') act(g, g.turn, { type: 'exchange', cards: [] });
+  while (g.phase === 'exchange') skipSwap(g);
 }
 const t = (card, pid) => ({ pid: pid || 'x', card });
 
@@ -76,7 +80,7 @@ test('Өнгө дагах: гарсан өнгө байвал заавал тэ�
   const legal = R.legalCards(hand, [t('9H')], 'S', {});
   assert.deepEqual(legal.sort(), ['KH']); // 7H нь 9H-г дарахгүй, KH дарна → заавал KH
   const legal2 = R.legalCards(['7H', '8H', 'AS'], [t('9H')], 'S', {});
-  assert.deepEqual(legal2.sort(), ['7H', '8H'], 'дарж чадахгүй бол дурын бөөр');
+  assert.deepEqual(legal2.sort(), ['7H', '8H'], 'дарж чадахгүй бол дурын бунд');
 });
 
 test('Заавал дарах: ширээн дээрх хамгийн хүчтэйг дарж чадвал дарна', () => {
@@ -137,7 +141,7 @@ test('Орох/өнжих: аман хүзүүнээс нар зөв, тараа
   act(g, 'b', { type: 'bid', play: false });
   assert.equal(g.phase, 'exchange');
   assert.equal(g.turn, 'd', 'мод солихыг аман хүзүүнээс нар зөв дараагийн орсон хүн эхэлнэ');
-  while (g.phase === 'exchange') act(g, g.turn, { type: 'exchange', cards: [] });
+  while (g.phase === 'exchange') skipSwap(g);
   assert.equal(g.turn, 'd', 'аман хүзүү өнжсөн тул нар зөв дараагийн орсон хүн эхэлнэ');
   while (g.phase === 'play') {
     const v = R.viewFor(g, g.turn);
@@ -196,16 +200,19 @@ test('Мод солих хязгаар: 0-5 мод, газрын мод дуус
   assert.match(r.error, /1 мод/);
   act(g, 'c', { type: 'exchange', cards: hc.slice(0, 1) });
   assert.equal(g.talon.length, 0);
-  // Газар хоосон: d, e автоматаар алгасна, тараагч (a) хөзрөө авч чадна
+  // Газар хоосон: d, e автоматаар алгасна, тараагч (a) шууд хөзөр авах алхамд орно
   assert.equal(g.turn, 'a');
   assert.equal(g.exchanged.d, 0);
   assert.equal(g.exchanged.e, 0);
   const v = R.viewFor(g, 'a');
-  assert.equal(v.exchangeLimit, 1);
+  assert.equal(v.trumpStep, true);
   assert.equal(v.canTakeTrump, true);
-  bad(g, 'a', { type: 'exchange', cards: g.hands.a.slice(0, 2), takeTrump: true });
+  assert.equal(R.viewFor(g, 'b').trumpStepBy, 'a');
+  bad(g, 'a', { type: 'exchange', cards: g.hands.a.slice(0, 1), takeTrump: true });
+  bad(g, 'a', { type: 'trump', card: 'ZZ' });
+  bad(g, 'b', { type: 'trump', card: null });
   const drop = g.hands.a[0];
-  act(g, 'a', { type: 'exchange', cards: [drop], takeTrump: true });
+  act(g, 'a', { type: 'trump', card: drop });
   assert.ok(g.hands.a.includes(g.trumpCard));
   assert.ok(!g.hands.a.includes(drop));
   assert.ok(g.discards.includes(drop));
@@ -217,7 +224,7 @@ test('Мод солих хязгаар: 0-5 мод, газрын мод дуус
   assert.equal(JSON.stringify(vb).includes(g.discards[0]), false, 'хаясан мод харагдахгүй');
 });
 
-test('Тараагчийн эрх: хөзрийг авахыг оруулаад нийт 5-аас ихгүй; орсон тараагч л авна', () => {
+test('Тараагчийн эрх: газраас сольсны дараа сөхсөн хөзрийг тусад нь авна; орсон тараагч л авна', () => {
   const g = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 13 });
   // order: a, b, c(тараагч)
   act(g, 'a', { type: 'bid', play: true });
@@ -229,12 +236,43 @@ test('Тараагчийн эрх: хөзрийг авахыг оруулаад 
   const v = R.viewFor(g, 'c');
   assert.equal(v.exchangeLimit, 5);
   assert.equal(v.canTakeTrump, true);
-  bad(g, 'c', { type: 'exchange', cards: [], takeTrump: true });
+  assert.equal(v.trumpStep, false);
+  bad(g, 'c', { type: 'trump', card: null }); // эхлээд газраас солино
   const talonBefore = g.talon.length;
-  act(g, 'c', { type: 'exchange', cards: g.hands.c.slice(0, 5), takeTrump: true });
+  const dropped = g.hands.c.slice(0, 3);
+  act(g, 'c', { type: 'exchange', cards: dropped });
+  assert.equal(g.talon.length, talonBefore - 3);
+  assert.equal(g.phase, 'exchange', 'газраас сольсны дараа тоглолт шууд эхлэхгүй');
+  assert.equal(g.turn, 'c');
+  assert.equal(g.trumpStep, 'c');
+  assert.equal(R.viewFor(g, 'c').trumpStep, true);
+  bad(g, 'c', { type: 'exchange', cards: [] });
+  const drop2 = g.hands.c.find(c => !dropped.includes(c));
+  act(g, 'c', { type: 'trump', card: drop2 });
   assert.equal(g.hands.c.length, 5);
   assert.ok(g.hands.c.includes(g.trumpCard));
-  assert.equal(g.talon.length, talonBefore - 4, 'хөзөр + газраас 4 = 5');
+  assert.ok(!g.hands.c.includes(drop2));
+  assert.equal(g.exchanged.c, 4, 'газраас 3 + хөзөр 1');
+  assert.equal(g.tookTrump.c, true);
+  assert.equal(g.phase, 'play');
+
+  // Тараагч хөзрийг авахгүй гэж сонгож болно
+  const g3 = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 13 });
+  allInNoSwap(g3);
+  assert.equal(g3.trumpTaken, false);
+  assert.equal(g3.phase, 'play');
+
+  // Нэг алхамд (хуучин арга) хөзөр авах нь хэвээр: нийт 5-аас ихгүй
+  const g4 = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 13 });
+  while (g4.phase === 'bid') act(g4, g4.turn, { type: 'bid', play: true });
+  act(g4, 'a', { type: 'exchange', cards: [] });
+  act(g4, 'b', { type: 'exchange', cards: [] });
+  bad(g4, 'c', { type: 'exchange', cards: [], takeTrump: true });
+  const t4 = g4.talon.length;
+  act(g4, 'c', { type: 'exchange', cards: g4.hands.c.slice(0, 5), takeTrump: true });
+  assert.ok(g4.hands.c.includes(g4.trumpCard));
+  assert.equal(g4.talon.length, t4 - 4, 'хөзөр + газраас 4 = 5');
+  assert.equal(g4.phase, 'play');
 
   // Тараагч өнжсөн бол хөзрийг хэн ч авахгүй
   const g2 = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 2, seed: 14 });
@@ -280,7 +318,7 @@ test('Дарж чадахгүй үед дурын өнгийн мод; идсэ�
   bad(g, 'c', { type: 'play', card: '7D' });
   act(g, 'c', { type: 'play', card: 'QC' }); // дарах мод бүгд тул аль нэг нь
   assert.equal(g.turn, 'a');
-  act(g, 'a', { type: 'play', card: '7S' }); // цэцэг ч, бөөр ч байхгүй
+  act(g, 'a', { type: 'play', card: '7S' }); // цэцэг ч, бунд ч байхгүй
   assert.equal(g.tricks.c, 1);
   assert.equal(g.turn, 'c', 'идсэн хүн гарна');
 });
@@ -295,7 +333,7 @@ function playOut(g) {
 test('Оноо: идсэн бүрт −1, нэг ч идээгүй бол +5', () => {
   const g = rig(2, {
     dealer: 0,
-    // b (аман хүзүү) бөөрөөр эхэлнэ; a-д бөөр ч, хөзөр ч байхгүй тул b бүгдийг иднэ
+    // b (аман хүзүү) бундаар эхэлнэ; a-д бунд ч, хөзөр ч байхгүй тул b бүгдийг иднэ
     hands: [['10S', 'JS', 'QS', 'KS', 'AS'], ['10H', 'JH', 'QH', 'KH', 'AH']],
     trumpCard: '10D', options: { aceLead: true },
   });
@@ -443,4 +481,35 @@ test('Хөзөр хассан тоглолтууд ботуудтай дуусн
       }
     }
   }
+});
+
+test('Дараалан 3 удаа өнжсөн хүн 4 дэх гартаа заавал орно', () => {
+  const g = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 0, seed: 21 });
+  // order: b, c, a(тараагч). b өнжинө, бусад нь орно.
+  for (let hand = 1; hand <= 3; hand++) {
+    while (g.phase === 'bid') act(g, g.turn, { type: 'bid', play: g.turn !== 'b' });
+    assert.equal(g.status.b, 'out');
+    assert.equal(g.skipRun.b, hand);
+    // Гарыг дуусгана (хэн ч солихгүй, хууль ёсны эхний модоор)
+    while (g.phase === 'exchange') skipSwap(g);
+    while (g.phase === 'play') act(g, g.turn, { type: 'play', card: R.viewFor(g, g.turn).legal[0] });
+    if (g.phase === 'over') return; // санамсаргүйгээр хожигч гарвал шалгах зүйлгүй
+    act(g, 'a', { type: 'next' });
+  }
+  assert.equal(g.phase, 'bid');
+  assert.equal(g.status.b, 'in', '3 удаа өнжсөн тул автоматаар орно');
+  assert.ok(g.forced.b);
+  assert.equal(g.skipRun.b, 0);
+  assert.notEqual(g.turn, 'b', 'b-ээс асуухгүй');
+  assert.equal(R.viewFor(g, 'c').players.find(p => p.id === 'b').skips, 0);
+  // Орсон бол тоолуур тэглэгдэнэ; өнжихийг хориглосон алдаа
+  const g2 = R.newGame({ players: PLAYERS.slice(0, 3).map(id => ({ id, name: id })), dealer: 0, seed: 22 });
+  g2.skipRun.b = 3;
+  const r = bad(g2, 'b', { type: 'bid', play: false });
+  assert.match(r.error, /заавал орно/);
+});
+
+test('Өнгөний нэр: ♥ нь «бунд»', () => {
+  assert.equal(R.SUIT_NAME.H, 'бунд');
+  assert.equal(R.cardName('10H'), 'Бунд 10');
 });
