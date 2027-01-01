@@ -465,3 +465,11 @@ table.sc .suit-ic.black { color: #dfe6f7; }
 .spec-hand b.tr { outline: 1px solid var(--gold, #d4a72c); }
 .opp.watchable { cursor: pointer; }
 .seat.watch { opacity: .85; }
+
+/* Эзний удирдлагатай суудал (2027-01-02) */
+.seat-step { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.seat-step .btn { min-height: 30px; width: 34px; padding: 0; font-size: 18px; line-height: 1; }
+.seat-sub { list-style: none; font-size: 13px; font-weight: 700; color: var(--muted); margin: 6px 2px 0; }
+.seat.watch-empty { min-height: 44px; font-size: 13.5px; }
+.seat.watch-empty .nm { white-space: normal; font-weight: 500; line-height: 1.35; }
+.seat .btn + .btn { margin-left: -4px; }

@@ -180,11 +180,62 @@
     /** Лобби дээр сул суудал гарвал хүлээж буй үзэгчдийг дарааллаар нь суулгана. */
     seatWatchers(force) {
       if (!force && this.phase !== 'lobby') return;
-      while (this.watchers.length && this.players.length < R.MAX_PLAYERS) {
-        const w = this.watchers.shift();
+      for (const w of this.watchers.slice()) {
+        if (this.players.length >= this.seatCap()) break;
+        if (w.benched) continue; // эзэн үзэгч болгосон хүнийг автоматаар суулгахгүй
+        this.watchers = this.watchers.filter(q => q !== w);
         if (!this.conns.get(w.id)) continue;
-        this.players.push({ id: w.id, token: w.token, name: w.name, isBot: false, isHost: false, online: true, lastSeen: Date.now() });
+        this.players.push(this.seatOf(w));
       }
+    }
+
+    seatOf(w) {
+      return { id: w.id, token: w.token, name: w.name, isBot: false, isHost: false, online: true, lastSeen: Date.now() };
+    }
+
+    /** Эзний тохируулсан тоглогчийн суудлын тоо. */
+    seatCap() {
+      return Math.max(R.MIN_PLAYERS, Math.min(R.MAX_PLAYERS, this.seats || R.MAX_PLAYERS));
+    }
+
+    /** Эзэн тоглогчийн тоог өөрчилнө: илүү гарсан ботыг хасаж, хүнийг үзэгч болгоно. */
+    setSeats(n) {
+      if (this.phase !== 'lobby') return;
+      this.seats = Math.max(R.MIN_PLAYERS, Math.min(R.MAX_PLAYERS, parseInt(n, 10) || R.MAX_PLAYERS));
+      while (this.players.length > this.seats) {
+        const rev = this.players.slice().reverse();
+        const p = rev.find(q => !q.isHost && q.isBot) || rev.find(q => !q.isHost);
+        if (!p) break;
+        this.players = this.players.filter(q => q !== p);
+        if (!p.isBot && this.conns.get(p.id)) this.watchers.unshift({ id: p.id, token: p.token, name: p.name, follow: null, lastSeen: Date.now() });
+      }
+      this.seatWatchers();
+      this.changed();
+    }
+
+    /** Эзэн тоглогчийг үзэгчийн суудал руу шилжүүлнэ (бот бол хасна). */
+    toWatcher(id) {
+      if (this.phase !== 'lobby') return;
+      const p = this.players.find(q => q.id === id);
+      if (!p || p.isHost) return;
+      this.players = this.players.filter(q => q !== p);
+      if (!p.isBot && this.conns.get(p.id)) this.watchers.push({ id: p.id, token: p.token, name: p.name, follow: null, benched: true, lastSeen: Date.now() });
+      this.seatWatchers();
+      this.changed();
+    }
+
+    /** Эзэн үзэгчийг тоглогч болгоно. */
+    toPlayer(id) {
+      if (this.phase !== 'lobby') return;
+      const w = this.watchers.find(q => q.id === id);
+      if (!w) return;
+      if (this.players.length >= this.seatCap()) {
+        this.h.onError('Тоглогчийн суудал дүүрсэн: тоглогчийн тоог нэмэх эсвэл нэг тоглогчийг үзэгч болгоно уу');
+        return;
+      }
+      this.watchers = this.watchers.filter(q => q !== w);
+      this.players.push(this.seatOf(w));
+      this.changed();
     }
 
     onMsg(conn, msg) {
@@ -215,7 +266,7 @@
         this.gameLog(p.name + ' дахин холбогдлоо');
       } else {
         let w = token ? this.watchers.find(q => q.token === token) : null;
-        if (w || this.phase !== 'lobby' || this.players.length >= R.MAX_PLAYERS) {
+        if (w || this.phase !== 'lobby' || this.players.length >= this.seatCap()) {
           // Тоглолт эхэлсэн эсвэл суудал дүүрсэн: үзэгчээр орно
           if (w) {
             const old = this.conns.get(w.id);
@@ -349,7 +400,7 @@
     }
 
     addBot(silent) {
-      if (this.phase !== 'lobby' || this.players.length >= R.MAX_PLAYERS) return;
+      if (this.phase !== 'lobby' || this.players.length >= this.seatCap()) return;
       const used = new Set(this.players.map(p => p.name));
       const name = BOT_NAMES.find(n => !used.has(n)) || ('Бот ' + this.nextId);
       this.players.push({ id: 'p' + this.nextId++, token: null, name, isBot: true, isHost: false, online: true });
@@ -419,7 +470,8 @@
           online: !!(q.isHost || (q.isBot && !q.botReplaced) || q.online),
           botReplaced: !!q.botReplaced,
         })),
-        watchers: this.watchers.map(w => ({ id: w.id, name: w.name })),
+        watchers: this.watchers.map(w => ({ id: w.id, name: w.name, benched: !!w.benched })),
+        seats: this.seatCap(),
         you: p.id,
         isHost: !!p.isHost,
         gameNo: this.gameNo || 0,
@@ -492,7 +544,7 @@
     persist() {
       try {
         const data = {
-          local: this.local, code: this.code, nextId: this.nextId, options: this.options, phase: this.phase, game: this.game, gameNo: this.gameNo,
+          local: this.local, code: this.code, nextId: this.nextId, seats: this.seats, options: this.options, phase: this.phase, game: this.game, gameNo: this.gameNo,
           players: this.players.map(p => ({ id: p.id, token: p.token, name: p.name, isBot: p.isBot, isHost: p.isHost, botReplaced: !!p.botReplaced, online: !!p.online })),
         };
         sessionStorage.setItem(HOST_KEY, JSON.stringify(data));

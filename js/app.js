@@ -362,7 +362,8 @@
     $('#btnShare').hidden = !navigator.share;
     const host = v.isHost;
     const rows = [];
-    for (let i = 0; i < R.MAX_PLAYERS; i++) {
+    const seats = v.seats || R.MAX_PLAYERS;
+    for (let i = 0; i < Math.max(seats, v.players.length); i++) {
       const p = v.players[i];
       if (p) {
         const tags = [];
@@ -371,19 +372,27 @@
         if (p.isBot) tags.push('<span class="tag-pill">Бот</span>');
         if (!p.online) tags.push('<span class="tag-pill off">Тасарсан</span>');
         const av = p.isBot ? '<svg class="ic"><use href="#i-bot"/></svg>' : initial(p.name);
+        const mv = host && !p.isHost && !p.isBot ? '<button class="btn ghost" data-towatch="' + p.id + '" title="Үзэгчийн суудал руу шилжүүлэх">Үзэгч</button>' : '';
         const rm = host && !p.isHost ? '<button class="btn ghost" data-rm="' + p.id + '">Хасах</button>' : '';
-        rows.push('<li class="seat"><span class="avatar">' + av + '</span><span class="nm">' + esc(p.name) + '</span>' + tags.join('') + rm + '</li>');
+        rows.push('<li class="seat"><span class="avatar">' + av + '</span><span class="nm">' + esc(p.name) + '</span>' + tags.join('') + mv + rm + '</li>');
       } else {
         rows.push('<li class="seat empty"><span class="avatar" style="opacity:.35">·</span><span class="nm">Хоосон суудал</span>' +
           (host ? '<button class="btn ghost" data-addbot>+ Бот нэмэх</button>' : '') + '</li>');
       }
     }
-    for (const w of v.watchers || []) {
+    const ws = v.watchers || [];
+    rows.push('<li class="seat-sub">Үзэгчийн суудал' + (ws.length ? ' (' + ws.length + ')' : '') + '</li>');
+    for (const w of ws) {
       rows.push('<li class="seat watch"><span class="avatar">' + initial(w.name) + '</span><span class="nm">' + esc(w.name) + '</span>' +
-        '<span class="tag-pill">Үзэгч</span>' + (w.id === v.you ? '<span class="tag-pill me">Та</span>' : '') + '</li>');
+        '<span class="tag-pill">Үзэгч</span>' + (w.id === v.you ? '<span class="tag-pill me">Та</span>' : '') +
+        (host ? '<button class="btn ghost" data-toplay="' + w.id + '">Тоглуулах</button>' : '') + '</li>');
     }
+    if (!ws.length) rows.push('<li class="seat empty watch-empty"><span class="nm">Үзэгч алга. Суудал дүүрсэн эсвэл тоглолт эхэлсэн үед орсон хүн энд сууна' + (host ? ', та тоглогчийг энд шилжүүлж болно' : '') + '.</span></li>');
     $('#seats').innerHTML = rows.join('');
-    $('#seatCount').textContent = '(' + v.players.length + '/' + R.MAX_PLAYERS + ')';
+    $('#seatCount').innerHTML = '(' + v.players.length + '/' + seats + ')' + (host
+      ? '<span class="seat-step"><button class="btn ghost" data-seats="-1" aria-label="Тоглогчийн суудал хасах"' + (seats <= R.MIN_PLAYERS ? ' disabled' : '') + '>−</button>' +
+        '<button class="btn ghost" data-seats="1" aria-label="Тоглогчийн суудал нэмэх"' + (seats >= R.MAX_PLAYERS ? ' disabled' : '') + '>+</button></span>'
+      : '');
     const opt = $('#optAce');
     opt.checked = !!v.options.aceLead;
     opt.disabled = !host;
@@ -411,7 +420,9 @@
     start.disabled = n < R.MIN_PLAYERS || short;
     $('#lobbyHint').textContent = host
       ? (n < R.MIN_PLAYERS ? 'Дор хаяж 2 тоглогч хэрэгтэй. Найзаа урих эсвэл бот нэмнэ үү.' : short ? 'Мод хүрэлцэхгүй байна.' : 'Бүгд бэлэн бол «Эхлэх» дарна уу.')
-      : v.spectator ? 'Суудал дүүрсэн тул та үзэгчээр орлоо. Суудал сулрахад автоматаар суулгана.'
+      : v.spectator ? ((ws.find(w => w.id === v.you) || {}).benched
+        ? 'Эзэн таныг үзэгчийн суудалд шилжүүллээ. Эзэн дахин тоглогч болгож болно.'
+        : 'Та үзэгчийн суудалд байна. Тоглогчийн суудал сулрахад автоматаар суулгана.')
       : 'Эзэн тоглолтыг эхлүүлэхийг хүлээж байна…';
   }
 
@@ -842,6 +853,15 @@
       const rm = e.target.closest('[data-rm]');
       if (rm) s.removePlayer(rm.dataset.rm);
       if (e.target.closest('[data-addbot]')) s.addBot();
+      const tw = e.target.closest('[data-towatch]');
+      if (tw) s.toWatcher(tw.dataset.towatch);
+      const tp = e.target.closest('[data-toplay]');
+      if (tp) s.toPlayer(tp.dataset.toplay);
+    });
+    $('#seatCount').addEventListener('click', e => {
+      const s = ui.session; const b = e.target.closest('[data-seats]');
+      if (!s || !s.isHost || !b || !ui.view) return;
+      s.setSeats((ui.view.seats || R.MAX_PLAYERS) + +b.dataset.seats);
     });
     $('#btnDeck').addEventListener('click', () => { ui.deckOpen = !ui.deckOpen; if (ui.view && ui.view.phase === 'lobby') renderLobby(ui.view); });
     $('#deckOpts').addEventListener('change', () => {
